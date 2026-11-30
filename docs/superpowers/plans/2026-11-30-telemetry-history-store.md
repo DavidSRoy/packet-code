@@ -674,3 +674,15 @@ Expected: one row, `end_observed` 1, `distance_m` between 300 and 700. Paste the
 - [ ] **Step 5: Commit.** `docs(telemetry): describe the history database and the deploy from this repo`
 - [ ] **Step 6: Update PR 26.** Write the body from the `writing-prs` template with the test output and Step 3's row. Keep the checklist current after every task, not only here. Use `gh api -X PATCH repos/DavidSRoy/packet-code/pulls/26`; `gh pr edit` fails on this machine.
 - [ ] **Step 7: Stop.** The PR stays a draft until Tanner supplies the D1 `database_id` and confirms Workers Paid. Do not deploy and do not merge.
+
+---
+
+## After the final review (2026-11-30)
+
+The whole-branch review changed three things this plan specified. The spec carries the current rules.
+
+- **Task 4, flight `command_id`.** It is now the first command id seen while its trip or fly-to is in an active state, not the first non-null id. The real laptop keeps a finished trip's id until the next command; the mock clears it, which hid this.
+- **Task 5, the POST path.** History work during the POST is contained: a failure is logged and skipped, and the reply, the live state and the stream go out as usual.
+- **Tasks 5 and 8, the alarm.** When unforwarded command steps remain and the forward stage did not fail, the next alarm is at once, even if a D1 stage failed. The next-alarm rule moved to its own module.
+
+Follow-ups that were not built: a command step forwarded before dispatch links the command is dropped; tests for the 24 h prune, the stale-flight close through the alarm, command expiry and the failed-trip reason; type-checking the unit tests (needs Node types).

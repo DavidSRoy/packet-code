@@ -144,6 +144,9 @@ calls another Durable Object.
   both older than 24 h and already copied.
 - **Unapplied migration.** If the D1 schema is missing, the copy fails and
   retries; the POST is unaffected.
+- **History never breaks the POST.** A failure in history code during the
+  POST is logged and skipped. The reply with its command, the live state and
+  the stream go out as usual. (Added after the final review.)
 
 ### 2. Flights
 
@@ -166,8 +169,12 @@ A flight is one armed period of one drone.
   is a new flight.
 - The summary is computed once, at close, from the flight's own samples.
   While the flight is open its D1 row exists with empty end fields.
-- A flight's `command_id` is the first trip or fly-to command id seen in its
-  samples. This is the link from a delivery to its flight.
+- A flight's `command_id` is the first command id seen in its samples while
+  that trip or fly-to is in an active state. The laptop keeps reporting a
+  finished trip's id until the next command, so an id beside an idle or
+  arrived state does not count. This is the link from a delivery to its
+  flight. (Changed after the final review; the first version took the first
+  id seen in any state.)
 
 ### 3. Orders: a trail with true times
 

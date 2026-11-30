@@ -15,7 +15,7 @@ export interface CommandEvent { seq: number; command_id: string; ts: number; act
   args: string | null; status: string; reason: string | null }
 /** The interface as a type, so SQL rows can be read into it. */
 type EventRow = { [K in keyof CommandEvent]: CommandEvent[K] };
-type LocalMessage ={ ts: number; sev: number; text: string };
+type LocalMessage = { ts: number; sev: number; text: string };
 
 /** A local flights row: the D1 columns plus how far the copy has got (0 nothing, 1 open row, 2 closed row). */
 type LocalFlight = { [K in keyof FlightRow]: FlightRow[K] } & { copied: number };
@@ -112,7 +112,9 @@ export function hasOpenFlight(sql: SqlStorage): boolean {
 }
 
 function closeFlight(sql: SqlStorage, id: string, endedAt: number, observed: boolean): void {
-  const rows = sql.exec<SampleRow>("SELECT * FROM samples WHERE flight_id = ? AND link = 1 ORDER BY ts", id).toArray();
+  // ts >= the flight's start keeps this a primary-key range scan, not a scan of the whole table
+  const rows = sql.exec<SampleRow>(`SELECT * FROM samples WHERE ts >= (SELECT started_at FROM flights WHERE id = ?)
+    AND flight_id = ? AND link = 1 ORDER BY ts`, id, id).toArray();
   const { id: _id, ...summary } = summarizeFlight(id, rows, endedAt, observed);
   const names = Object.keys(summary);
   sql.exec(`UPDATE flights SET ${names.map((n) => `${n} = ?`).join(", ")} WHERE id = ?`, ...Object.values(summary), id);

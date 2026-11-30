@@ -42,10 +42,21 @@ export async function recordOrderEvent(storage: DurableObjectStorage, row: Order
   await armOrderAlarm(storage);
 }
 
-/** True for an object that carries a plan's identifying fields. */
+function isNumberOrNull(v: unknown): v is number | null {
+  return v === null || typeof v === "number";
+}
+
+/** True for an object with every field of a plan, each of the right type. */
 function isFlightPlan(v: unknown): v is FlightPlan {
-  return typeof v === "object" && v !== null && "order_id" in v && typeof v.order_id === "string"
-    && "from" in v && typeof v.from === "string" && "to" in v && typeof v.to === "string";
+  return typeof v === "object" && v !== null
+    && "order_id" in v && typeof v.order_id === "string"
+    && "from" in v && typeof v.from === "string"
+    && "to" in v && typeof v.to === "string"
+    && "issued_at" in v && typeof v.issued_at === "string"
+    && "drone_id" in v && (v.drone_id === null || typeof v.drone_id === "string")
+    && "route_path" in v && (v.route_path === null || Array.isArray(v.route_path))
+    && "length_m" in v && isNumberOrNull(v.length_m)
+    && "est_time_s" in v && isNumberOrNull(v.est_time_s);
 }
 
 /** The flight plan filed for an order, or null when none is filed or the stored text is not a plan. */

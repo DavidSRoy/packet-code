@@ -40,7 +40,7 @@
  * Orders are global (one Durable Object for all orders), not per-drone. Status:
  * placed -> accepted -> picked_up -> loaded -> in_flight -> delivered, plus
  * failed / cancelled. Dispatch files the whole flight plan on accept and
- * releases it as a goto command on loaded; reads mirror the trip progress.
+ * releases it as a goto command on loaded; the trip's progress then moves it.
  *
  * Commands reach the drone through the laptop: the reply to each telemetry
  * POST carries the next queued command. The laptop answers in a later POST

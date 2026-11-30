@@ -133,6 +133,7 @@ Any battery field can be `null` when the drone does not send it.
 ### `GET /v1/drones/packet-v0/track?since=<ms or ISO time>&limit=<n>`
 
 - The track is kept for 24 h, with about 1 point each second.
+- Points come only from POSTs where the laptop has a drone link.
 - The default is the last hour. `limit` is 1–20000, default 3600.
 - You get the newest points, oldest first.
 

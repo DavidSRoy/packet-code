@@ -6,8 +6,8 @@ set -euo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 
-if ! node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 18 ? 0 : 1)"; then
-  echo "Node 18+ required (wrangler 4). You have: $(node -v)"
+if ! node -e "const [a, b] = process.versions.node.split('.').map(Number); process.exit(a > 22 || (a === 22 && b >= 18) ? 0 : 1)"; then
+  echo "Node 22.18+ required (the unit tests run TypeScript with Node's type stripping). You have: $(node -v)"
   exit 1
 fi
 

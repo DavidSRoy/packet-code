@@ -4,10 +4,10 @@ import { staleFlight, stepFlight, summarizeFlight, flightStatement } from "./fli
 import type { FlightRow, OpenFlight } from "./flights.ts";
 import { SAMPLE_COLUMNS, sampleStatement, toSampleRow } from "./sample.ts";
 import type { SampleRow } from "./sample.ts";
-import { KEEP_MS, RETRY_MS, copyPending } from "./sink.ts";
+import { FLUSH_MS, KEEP_MS, RETRY_MS, copyPending, nextAlarmDelay } from "./sink.ts";
 import type { FlushResult, HistorySink, HistoryStatement } from "./sink.ts";
 
-export const FLUSH_MS = 5_000, SAMPLE_BATCH = 200;
+export const SAMPLE_BATCH = 200;
 const FLIGHT_BATCH = 50, MESSAGE_BATCH = 100, EVENT_BATCH = 100;
 
 /** One step in a command's life: a snapshot of its row at the time its status changed. */
@@ -221,24 +221,28 @@ async function forwardCommandEvents(sql: SqlStorage, forward: (e: CommandEvent) 
   return rows.length;
 }
 
+/** A drone flush also says whether the forward stage failed, so a D1 failure does not hold the forward back. */
+export interface DroneFlushResult extends FlushResult { forwardFailed: boolean }
+
 /** Forwards command steps, then copies samples after the cursor, flights, messages and command steps. The stages do not
  * depend on each other. Never throws: a failed stage is logged and reported. */
 export async function flushDroneHistory(
   sql: SqlStorage, droneId: string, sink: HistorySink, forward: (e: CommandEvent) => Promise<void>,
-): Promise<FlushResult> {
-  const result: FlushResult = { pending: false, failed: false };
-  const stages: [string, number, () => Promise<number>][] = [
-    ["forward", EVENT_BATCH, () => forwardCommandEvents(sql, forward)],
-    ["samples", SAMPLE_BATCH, () => copySamples(sql, droneId, sink)],
-    ["flights", FLIGHT_BATCH, () => copyFlights(sql, droneId, sink)],
-    ["messages", MESSAGE_BATCH, () => copyMessages(sql, droneId, sink)],
-    ["command_events", EVENT_BATCH, () => copyCommandEvents(sql, droneId, sink)],
+): Promise<DroneFlushResult> {
+  const result: DroneFlushResult = { failed: false, forwardFailed: false };
+  const stages: [string, () => Promise<number>][] = [
+    ["forward", () => forwardCommandEvents(sql, forward)],
+    ["samples", () => copySamples(sql, droneId, sink)],
+    ["flights", () => copyFlights(sql, droneId, sink)],
+    ["messages", () => copyMessages(sql, droneId, sink)],
+    ["command_events", () => copyCommandEvents(sql, droneId, sink)],
   ];
-  for (const [stage, batch, copy] of stages) {
+  for (const [stage, copy] of stages) {
     try {
-      if ((await copy()) >= batch) result.pending = true;
+      await copy();
     } catch (e) {
       result.failed = true;
+      if (stage === "forward") result.forwardFailed = true;
       console.error(`[History:flushDroneHistory] copy failed — ${JSON.stringify({ drone: droneId, stage, error: e instanceof Error ? e.message : String(e) })}`);
     }
   }
@@ -260,11 +264,9 @@ export function hasPendingHistory(sql: SqlStorage): boolean {
     || sql.exec("SELECT 1 FROM command_events WHERE synced = 0 OR forwarded = 0 LIMIT 1").toArray().length > 0;
 }
 
-/** Milliseconds until the next alarm, or null for none. */
-export function nextAlarmDelay(failed: boolean, pending: boolean, openFlight: boolean): number | null {
-  if (failed) return RETRY_MS;
-  if (pending) return 0;
-  return openFlight ? FLUSH_MS : null;
+/** True while a command step has not reached the order object yet. Read from storage. */
+function hasUnforwardedSteps(sql: SqlStorage): boolean {
+  return sql.exec("SELECT 1 FROM command_events WHERE forwarded = 0 LIMIT 1").toArray().length > 0;
 }
 
 /** One alarm run: close a stale flight, copy to D1, prune every 60th run, plan the next run. Always re-arms on an error. */
@@ -276,9 +278,11 @@ export async function runHistoryAlarm(
     const now = Date.now();
     closeStaleFlight(sql, now);
     const droneId = droneIdOf(sql);
-    const failed = droneId !== null && (await flushDroneHistory(sql, droneId, sink, forward)).failed;
+    const flushed = droneId === null ? null : await flushDroneHistory(sql, droneId, sink, forward);
     if (run % 60 === 0) pruneDroneHistory(sql, now);
-    const delay = nextAlarmDelay(failed, droneId !== null && hasPendingHistory(sql), hasOpenFlight(sql));
+    // With no drone id the forward did not run, so it counts as failed: the at-once rule needs a forward that worked.
+    const delay = nextAlarmDelay({ failed: flushed?.failed ?? false, forwardFailed: flushed?.forwardFailed ?? true,
+      unforwarded: hasUnforwardedSteps(sql), pending: droneId !== null && hasPendingHistory(sql), openFlight: hasOpenFlight(sql) });
     if (delay !== null) await storage.setAlarm(Date.now() + delay);
   } catch (e) {
     console.error(`[History:runHistoryAlarm] alarm run failed — ${JSON.stringify({ error: e instanceof Error ? e.message : String(e) })}`);

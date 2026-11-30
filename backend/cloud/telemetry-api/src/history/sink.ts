@@ -1,6 +1,20 @@
-export const RETRY_MS = 10_000, KEEP_MS = 24 * 3600_000;
+export const RETRY_MS = 10_000, KEEP_MS = 24 * 3600_000, FLUSH_MS = 5_000;
 
-export interface FlushResult { pending: boolean; failed: boolean }
+export interface FlushResult { failed: boolean }
+
+/** What one alarm run left behind. `forwardFailed` and `unforwarded` are for the drone object's command steps. */
+export interface AlarmOutcome {
+  failed: boolean; forwardFailed: boolean; unforwarded: boolean; pending: boolean; openFlight: boolean;
+}
+
+/** Milliseconds until the next alarm, or null for none. A command step that still has to reach its order goes at once
+ * unless the forward itself failed: the forward does not wait on D1. */
+export function nextAlarmDelay(o: AlarmOutcome): number | null {
+  if (o.unforwarded && !o.forwardFailed) return 0;
+  if (o.failed) return RETRY_MS;
+  if (o.pending) return 0;
+  return o.openFlight ? FLUSH_MS : null;
+}
 export interface HistoryStatement { sql: string; params: (string | number | null)[] }
 export interface HistorySink { write(statements: HistoryStatement[]): Promise<void> }
 

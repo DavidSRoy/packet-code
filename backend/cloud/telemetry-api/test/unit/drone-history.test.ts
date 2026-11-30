@@ -1,14 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armHistoryAlarm, lastCommandEventSeq, nextAlarmDelay, recordCommandEvent, recordSample, rememberDroneId }
+import { armHistoryAlarm, lastCommandEventSeq, recordCommandEvent, recordSample, rememberDroneId }
   from "../../src/history/drone-history.ts";
-
-test("nextAlarmDelay: retry after a failure, at once when pending, flush interval while flying, else none", () => {
-  assert.equal(nextAlarmDelay(true, true, true), 10000);
-  assert.equal(nextAlarmDelay(false, true, false), 0);
-  assert.equal(nextAlarmDelay(false, false, true), 5000);
-  assert.equal(nextAlarmDelay(false, false, false), null);
-});
 
 // Storage that fails every call, as a full disk or a missing table would.
 const broken = { exec() { throw new Error("disk full"); } };

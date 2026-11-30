@@ -1,8 +1,7 @@
 import type { FlightPlan, OrderRow } from "../index.ts";
 import { ORDER_STATUS, tripMove } from "../orders-rules.ts";
 import type { OrderStatus } from "../orders-rules.ts";
-import { nextAlarmDelay } from "./drone-history.ts";
-import { KEEP_MS, RETRY_MS, copyPending } from "./sink.ts";
+import { KEEP_MS, RETRY_MS, copyPending, nextAlarmDelay } from "./sink.ts";
 import type { FlushResult, HistorySink, HistoryStatement } from "./sink.ts";
 
 const EVENT_BATCH = 50;
@@ -99,15 +98,14 @@ function statementsOf(e: LocalOrderEvent): HistoryStatement[] {
 
 /** Copies events in seq order, each as its order row and its step. Never throws: a failure is logged and reported. */
 export async function flushOrderHistory(sql: SqlStorage, sink: HistorySink): Promise<FlushResult> {
-  const result: FlushResult = { pending: false, failed: false };
+  const result: FlushResult = { failed: false };
   try {
-    const copied = await copyPending(
+    await copyPending(
       () => sql.exec<LocalOrderEvent>("SELECT * FROM order_events WHERE synced = 0 ORDER BY seq LIMIT ?", EVENT_BATCH).toArray(),
       (rows) => rows.flatMap(statementsOf),
       sink,
       (rows) => { for (const e of rows) sql.exec("UPDATE order_events SET synced = 1 WHERE seq = ?", e.seq); },
     );
-    result.pending = copied >= EVENT_BATCH;
   } catch (e) {
     result.failed = true;
     console.error(`[History:flushOrderHistory] copy failed — ${JSON.stringify({ error: e instanceof Error ? e.message : String(e) })}`);
@@ -130,7 +128,8 @@ export async function runOrderAlarm(storage: DurableObjectStorage, sink: History
   try {
     const failed = (await flushOrderHistory(sql, sink)).failed;
     if (run % 60 === 0) sql.exec("DELETE FROM order_events WHERE ts < ? AND synced = 1", Date.now() - KEEP_MS);
-    const delay = nextAlarmDelay(failed, hasPendingOrderEvents(sql), false);
+    const delay = nextAlarmDelay({ failed, forwardFailed: false, unforwarded: false, pending: hasPendingOrderEvents(sql),
+      openFlight: false });
     if (delay !== null) await storage.setAlarm(Date.now() + delay);
   } catch (e) {
     console.error(`[History:runOrderAlarm] alarm run failed — ${JSON.stringify({ error: e instanceof Error ? e.message : String(e) })}`);

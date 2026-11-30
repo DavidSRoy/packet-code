@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyPending, type HistoryStatement } from "../../src/history/sink.ts";
+import { copyPending, nextAlarmDelay, type HistoryStatement } from "../../src/history/sink.ts";
 
 const stmt = (n: number): HistoryStatement => ({ sql: "INSERT", params: [n] });
 function source(rows: number[]) {
@@ -27,4 +27,20 @@ test("nothing pending writes nothing", async () => {
   let wrote = false;
   assert.equal(await copyPending(() => [], () => [], { write: async () => { wrote = true; } }, () => {}), 0);
   assert.equal(wrote, false);
+});
+
+const calm = { failed: false, forwardFailed: false, unforwarded: false, pending: false, openFlight: false };
+test("nextAlarmDelay: retry after a failure, at once when pending, flush interval while flying, else none", () => {
+  assert.equal(nextAlarmDelay({ ...calm, failed: true, pending: true, openFlight: true }), 10000);
+  assert.equal(nextAlarmDelay({ ...calm, pending: true }), 0);
+  assert.equal(nextAlarmDelay({ ...calm, openFlight: true }), 5000);
+  assert.equal(nextAlarmDelay(calm), null);
+});
+test("nextAlarmDelay: unforwarded steps go at once when the forward worked, whatever D1 did", () => {
+  assert.equal(nextAlarmDelay({ ...calm, failed: true, unforwarded: true, openFlight: true }), 0);
+  assert.equal(nextAlarmDelay({ ...calm, unforwarded: true }), 0);
+});
+test("nextAlarmDelay: a failed forward waits for the retry, so it cannot loop", () => {
+  assert.equal(nextAlarmDelay({ ...calm, failed: true, forwardFailed: true, unforwarded: true }), 10000);
+  assert.equal(nextAlarmDelay({ ...calm, failed: true, forwardFailed: true, unforwarded: true, pending: true }), 10000);
 });

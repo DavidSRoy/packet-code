@@ -82,6 +82,15 @@ def radio_levels(msg):
             "rxerrors": msg.rxerrors}
 
 
+def radio_block(radio, now):
+    """The radio levels for the cloud push: None if unknown or older than 5 s, else the levels and their age."""
+    if radio is None or now - radio["rx"] > 5:
+        return None
+    return {"gnd_db": radio["gnd_db"], "gnd_noise": radio["gnd_noise"],
+            "air_db": radio["air_db"], "air_noise": radio["air_noise"],
+            "rxerrors": radio["rxerrors"], "age_s": round(now - radio["rx"], 1)}
+
+
 def camera_in_lid(rvec, tvec):
     """Camera position in the lid frame (m) from the lid -> camera pose (Rodrigues rvec, tvec): -R^T t.
 
@@ -705,6 +714,7 @@ class CloudPush:
         d["recording"] = self.auto.recorder.status() if self.auto else None
         d["flyto"] = self.pilot.flyto.status if self.pilot and self.pilot.flyto else None
         d["pos_rejected"] = s.get("pos_rejected")
+        d["radio"] = radio_block(s.get("radio"), time.time())
         new = [m for m in self.link.messages if m[0] > self.msg_sent_t][-20:]
         d["messages"] = [{"ts": int(t * 1000), "sev": sev, "text": txt[:200]} for t, sev, txt in new]
         if self.auto:

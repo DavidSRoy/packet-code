@@ -74,5 +74,22 @@ try {
 check("rows arrive after D1 recovers", await until(async () =>
   (await d1(`SELECT count(*) AS n FROM samples WHERE drone_id = '${O}'`))[0].n === 2, 40000));
 
+// Task 6: messages and every command step reach D1
+const CMD = { Authorization: "Bearer dev-command-token", "Content-Type": "application/json" };
+const M = `msg-${Date.now() % 1e6}`, t0 = Date.now();
+await post(tel(M), sample(0, { armed: false, messages: [{ ts: t0, sev: 4, text: "one" }, { ts: t0 + 1, sev: 2, text: "two" }] }));
+check("messages reach D1", await until(async () =>
+  (await d1(`SELECT count(*) AS n FROM messages WHERE drone_id = '${M}' AND severity IN (2, 4)`))[0].n === 2));
+await post(tel(M), sample(0, { armed: false })); // the wait above outlasts the 5 s online window
+let r = await fetch(`${BASE}/v1/drones/${M}/commands`, { method: "POST", headers: CMD, body: JSON.stringify({ action: "hold" }) });
+const C = (await r.json()).command.id;
+r = await post(tel(M), sample(1, { armed: false }));
+check("the laptop picks the command up", (await r.json()).command?.id === C);
+await post(tel(M), sample(2, { armed: false, acks: [{ id: C, status: "accepted", reason: null }] }));
+check("command steps reach D1 in order", await until(async () => {
+  const e = await d1(`SELECT status FROM command_events WHERE command_id = '${C}' ORDER BY seq`);
+  return e.map((x) => x.status).join() === "queued,delivered,accepted";
+}));
+
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log("ALL PASS");

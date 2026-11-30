@@ -7,7 +7,14 @@ import { KEEP_MS, RETRY_MS, copyPending } from "./sink.ts";
 import type { FlushResult, HistorySink, HistoryStatement } from "./sink.ts";
 
 export const FLUSH_MS = 5_000, SAMPLE_BATCH = 200;
-const FLIGHT_BATCH = 50;
+const FLIGHT_BATCH = 50, MESSAGE_BATCH = 100, EVENT_BATCH = 100;
+
+/** One step in a command's life: a snapshot of its row at the time its status changed. */
+export interface CommandEvent { seq: number; command_id: string; ts: number; action: string; pad: string | null;
+  args: string | null; status: string; reason: string | null }
+/** The interface as a type, so SQL rows can be read into it. */
+type EventRow = { [K in keyof CommandEvent]: CommandEvent[K] };
+type LocalMessage ={ ts: number; sev: number; text: string };
 
 /** A local flights row: the D1 columns plus how far the copy has got (0 nothing, 1 open row, 2 closed row). */
 type LocalFlight = { [K in keyof FlightRow]: FlightRow[K] } & { copied: number };
@@ -24,6 +31,25 @@ export function ensureDroneHistory(sql: SqlStorage): void {
   const columns = SAMPLE_COLUMNS.map((c) => (c.name === "ts" ? "ts INTEGER PRIMARY KEY" : `${c.name} ${c.type}`));
   sql.exec(`CREATE TABLE IF NOT EXISTS samples (${columns.join(", ")})`);
   sql.exec(`CREATE TABLE IF NOT EXISTS flights (${FLIGHT_COLUMNS})`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS command_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL,
+    ts INTEGER NOT NULL, action TEXT NOT NULL, pad TEXT, args TEXT, status TEXT NOT NULL, reason TEXT,
+    synced INTEGER NOT NULL DEFAULT 0, forwarded INTEGER NOT NULL DEFAULT 0)`);
+}
+
+/** Adds the copy flag to the messages table, which index.ts creates. */
+export function ensureMessageSync(sql: SqlStorage): void {
+  try { sql.exec("ALTER TABLE messages ADD COLUMN synced INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
+}
+
+/** Records the current state of a command row as one step. Forwarded is 1 until Task 8 forwards steps. */
+export function recordCommandEvent(sql: SqlStorage, commandId: string, now: number): void {
+  sql.exec(`INSERT INTO command_events (command_id, ts, action, pad, args, status, reason, synced, forwarded)
+    SELECT id, ?, action, pad, args, status, reason, 0, 1 FROM commands WHERE id = ?`, now, commandId);
+}
+
+/** The newest command step number, or 0. A change of this number means a status changed. */
+export function lastCommandEventSeq(sql: SqlStorage): number {
+  return sql.exec<{ n: number | null }>("SELECT max(seq) AS n FROM command_events").one().n ?? 0;
 }
 
 export function rememberDroneId(sql: SqlStorage, id: string): void {
@@ -117,12 +143,53 @@ async function copyFlights(sql: SqlStorage, droneId: string, sink: HistorySink):
   );
 }
 
-/** Copies samples after the cursor, then pending flights. Never throws: a failed stage is logged and reported. */
-export async function flushDroneHistory(sql: SqlStorage, droneId: string, sink: HistorySink): Promise<FlushResult> {
+async function copyMessages(sql: SqlStorage, droneId: string, sink: HistorySink): Promise<number> {
+  return copyPending(
+    () => sql.exec<LocalMessage>("SELECT ts, sev, text FROM messages WHERE synced = 0 ORDER BY ts LIMIT ?", MESSAGE_BATCH).toArray(),
+    (rows): HistoryStatement[] => rows.map((m) => ({
+      sql: "INSERT OR IGNORE INTO messages (drone_id, ts, text, severity) VALUES (?, ?, ?, ?)",
+      params: [droneId, m.ts, m.text, m.sev] })),
+    sink,
+    (rows) => { for (const m of rows) sql.exec("UPDATE messages SET synced = 1 WHERE ts = ? AND text = ?", m.ts, m.text); },
+  );
+}
+
+async function copyCommandEvents(sql: SqlStorage, droneId: string, sink: HistorySink): Promise<number> {
+  return copyPending(
+    () => sql.exec<EventRow>(
+      "SELECT seq, command_id, ts, action, pad, args, status, reason FROM command_events WHERE synced = 0 ORDER BY seq LIMIT ?",
+      EVENT_BATCH).toArray(),
+    (rows): HistoryStatement[] => rows.map((e) => ({
+      sql: "INSERT OR IGNORE INTO command_events (drone_id, seq, command_id, ts, action, pad, args, status, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      params: [droneId, e.seq, e.command_id, e.ts, e.action, e.pad, e.args, e.status, e.reason] })),
+    sink,
+    (rows) => { for (const e of rows) sql.exec("UPDATE command_events SET synced = 1 WHERE seq = ?", e.seq); },
+  );
+}
+
+/** Hands each step that was not forwarded yet to `forward`, oldest first; a step is marked only after it went through. */
+async function forwardCommandEvents(sql: SqlStorage, forward: (e: CommandEvent) => Promise<void>): Promise<number> {
+  const rows = sql.exec<EventRow>(
+    "SELECT seq, command_id, ts, action, pad, args, status, reason FROM command_events WHERE forwarded = 0 ORDER BY seq LIMIT ?",
+    EVENT_BATCH).toArray();
+  for (const e of rows) {
+    await forward(e);
+    sql.exec("UPDATE command_events SET forwarded = 1 WHERE seq = ?", e.seq);
+  }
+  return rows.length;
+}
+
+/** Copies samples after the cursor, then flights, messages and command steps. Never throws: a failed stage is logged and reported. */
+export async function flushDroneHistory(
+  sql: SqlStorage, droneId: string, sink: HistorySink, forward: (e: CommandEvent) => Promise<void>,
+): Promise<FlushResult> {
   const result: FlushResult = { pending: false, failed: false };
   const stages: [string, number, () => Promise<number>][] = [
     ["samples", SAMPLE_BATCH, () => copySamples(sql, droneId, sink)],
     ["flights", FLIGHT_BATCH, () => copyFlights(sql, droneId, sink)],
+    ["messages", MESSAGE_BATCH, () => copyMessages(sql, droneId, sink)],
+    ["command_events", EVENT_BATCH, () => copyCommandEvents(sql, droneId, sink)],
+    ["forward", EVENT_BATCH, () => forwardCommandEvents(sql, forward)],
   ];
   for (const [stage, batch, copy] of stages) {
     try {
@@ -139,12 +206,15 @@ export async function flushDroneHistory(sql: SqlStorage, droneId: string, sink: 
 export function pruneDroneHistory(sql: SqlStorage, now: number): void {
   sql.exec("DELETE FROM samples WHERE ts < ? AND ts <= ?", now - KEEP_MS, cursorOf(sql));
   sql.exec("DELETE FROM flights WHERE ended_at IS NOT NULL AND ended_at < ? AND copied = 2", now - KEEP_MS);
+  sql.exec("DELETE FROM command_events WHERE ts < ? AND synced = 1 AND forwarded = 1", now - KEEP_MS);
 }
 
-/** True while a sample is above the cursor or a flight's copied state is below its state. Read from storage. */
+/** True while a sample, flight, message or command step is not fully copied. Read from storage. */
 export function hasPendingHistory(sql: SqlStorage): boolean {
   return sql.exec("SELECT 1 FROM samples WHERE ts > ? LIMIT 1", cursorOf(sql)).toArray().length > 0
-    || sql.exec("SELECT 1 FROM flights WHERE copied < CASE WHEN ended_at IS NULL THEN 1 ELSE 2 END LIMIT 1").toArray().length > 0;
+    || sql.exec("SELECT 1 FROM flights WHERE copied < CASE WHEN ended_at IS NULL THEN 1 ELSE 2 END LIMIT 1").toArray().length > 0
+    || sql.exec("SELECT 1 FROM messages WHERE synced = 0 LIMIT 1").toArray().length > 0
+    || sql.exec("SELECT 1 FROM command_events WHERE synced = 0 OR forwarded = 0 LIMIT 1").toArray().length > 0;
 }
 
 /** Milliseconds until the next alarm, or null for none. */
@@ -155,13 +225,15 @@ export function nextAlarmDelay(failed: boolean, pending: boolean, openFlight: bo
 }
 
 /** One alarm run: close a stale flight, copy to D1, prune every 60th run, plan the next run. Always re-arms on an error. */
-export async function runHistoryAlarm(storage: DurableObjectStorage, sink: HistorySink, run: number): Promise<void> {
+export async function runHistoryAlarm(
+  storage: DurableObjectStorage, sink: HistorySink, forward: (e: CommandEvent) => Promise<void>, run: number,
+): Promise<void> {
   const sql = storage.sql;
   try {
     const now = Date.now();
     closeStaleFlight(sql, now);
     const droneId = droneIdOf(sql);
-    const failed = droneId !== null && (await flushDroneHistory(sql, droneId, sink)).failed;
+    const failed = droneId !== null && (await flushDroneHistory(sql, droneId, sink, forward)).failed;
     if (run % 60 === 0) pruneDroneHistory(sql, now);
     const delay = nextAlarmDelay(failed, droneId !== null && hasPendingHistory(sql), hasOpenFlight(sql));
     if (delay !== null) await storage.setAlarm(Date.now() + delay);

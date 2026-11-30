@@ -55,7 +55,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { cleanRadio } from "./history/sample.ts";
 import type { Radio } from "./history/sample.ts";
-import { FLUSH_MS, ensureDroneHistory, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
+import { FLUSH_MS, ensureDroneHistory, ensureMessageSync, lastCommandEventSeq, recordCommandEvent, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
 import { KEEP_MS, d1Sink } from "./history/sink.ts";
 
 export interface Env {
@@ -435,6 +435,7 @@ export class DroneState extends DurableObject<Env> {
         id TEXT PRIMARY KEY, action TEXT NOT NULL, pad TEXT, status TEXT NOT NULL, reason TEXT,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
       try { ctx.storage.sql.exec("ALTER TABLE commands ADD COLUMN args TEXT"); } catch { /* already there */ }
+      ensureMessageSync(ctx.storage.sql);
       // Files from the laptop (radio snapshot, routes, airspace map): the latest of each, in chunks
       // (a SQLite value is at most 2 MB).
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS blob_chunks (
@@ -500,6 +501,7 @@ export class DroneState extends DurableObject<Env> {
   private setStatus(cid: string, status: string, reason: string | null, now: number) {
     this.ctx.storage.sql.exec("UPDATE commands SET status = ?, reason = ?, updated_at = ? WHERE id = ?",
       status, reason, now, cid);
+    recordCommandEvent(this.ctx.storage.sql, cid, now);
   }
 
   /** Commands: apply the laptop's acks and trip state; return the next queued command, if any. */
@@ -520,8 +522,8 @@ export class DroneState extends DurableObject<Env> {
       if (st && row && row.status !== st && !["rejected", "superseded", "expired"].includes(row.status))
         this.setStatus(f.cmd_id, st, typeof f.reason === "string" ? f.reason.slice(0, 200) : null, now);
     }
-    sql.exec("UPDATE commands SET status = 'expired', reason = 'the laptop did not pick it up', updated_at = ? " +
-             "WHERE status = 'queued' AND created_at < ?", now, now - COMMAND_EXPIRE_MS);
+    for (const e of sql.exec<{ id: string }>("SELECT id FROM commands WHERE status = 'queued' AND created_at < ?", now - COMMAND_EXPIRE_MS).toArray())
+      this.setStatus(e.id, "expired", "the laptop did not pick it up", now);
     const next = sql.exec<CommandRow>("SELECT * FROM commands WHERE status = 'queued' ORDER BY created_at LIMIT 1").toArray()[0];
     if (!next) return null;
     this.setStatus(next.id, "delivered", null, now);
@@ -535,11 +537,14 @@ export class DroneState extends DurableObject<Env> {
       return { error: "drone offline: no data from the laptop, or the laptop has no link to the drone", status: 409 };
     const sql = this.ctx.storage.sql;
     // a newer command replaces one the laptop has not picked up yet
-    sql.exec("UPDATE commands SET status = 'superseded', updated_at = ? WHERE status = 'queued'", now);
+    for (const q of sql.exec<{ id: string }>("SELECT id FROM commands WHERE status = 'queued'").toArray())
+      this.setStatus(q.id, "superseded", null, now);
     const cid = `cmd_${now.toString(36)}${crypto.randomUUID().slice(0, 6)}`;
     sql.exec("INSERT INTO commands (id, action, pad, status, reason, created_at, updated_at, args) VALUES (?,?,?,?,?,?,?,?)",
       cid, action, pad, "queued", null, now, now, args ? JSON.stringify(args) : null);
+    recordCommandEvent(sql, cid, now);
     sql.exec("DELETE FROM commands WHERE created_at < ?", now - TRACK_KEEP_MS);
+    await this.ctx.storage.setAlarm(Date.now());
     return { command: commandOut(sql.exec<CommandRow>("SELECT * FROM commands WHERE id = ?", cid).one()) };
   }
 
@@ -555,11 +560,13 @@ export class DroneState extends DurableObject<Env> {
 
   async ingest(id: string, t: Telemetry): Promise<{ id: string; action: string; pad: string | null; args: unknown } | null> {
     const now = Date.now();
+    const stepsBefore = lastCommandEventSeq(this.ctx.storage.sql);
     const next = this.exchange(t, now);
+    const isStatusChanged = lastCommandEventSeq(this.ctx.storage.sql) !== stepsBefore;
     delete t.acks;
     const sql0 = this.ctx.storage.sql;
-    for (const m of t.messages ?? []) sql0.exec("INSERT OR IGNORE INTO messages VALUES (?,?,?)", m.ts, m.sev, m.text);
-    if ((t.messages ?? []).length) sql0.exec("DELETE FROM messages WHERE ts < ?", now - TRACK_KEEP_MS);
+    for (const m of t.messages ?? []) sql0.exec("INSERT OR IGNORE INTO messages (ts, sev, text) VALUES (?,?,?)", m.ts, m.sev, m.text);
+    if ((t.messages ?? []).length) sql0.exec("DELETE FROM messages WHERE ts < ? AND synced = 1", now - TRACK_KEEP_MS);
     delete t.messages;
     const s: Stored = { t, received_at: now };
     const sql = this.ctx.storage.sql;
@@ -572,12 +579,13 @@ export class DroneState extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets("state")) {
       try { ws.send(msg); } catch { /* socket closing */ }
     }
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + FLUSH_MS);
+    if (isStatusChanged) await this.ctx.storage.setAlarm(Date.now());
+    else if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + FLUSH_MS);
     return next;
   }
 
   async alarm(): Promise<void> {
-    await runHistoryAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), this.alarms++);
+    await runHistoryAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), async () => {}, this.alarms++);
   }
 
   private recentMessages(n: number) {

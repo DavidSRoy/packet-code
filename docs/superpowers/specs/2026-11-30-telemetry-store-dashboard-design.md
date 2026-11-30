@@ -1,6 +1,8 @@
 # Telemetry store and operations dashboard: design
 
-Date: 2026-11-30. Status: awaiting approval, not yet planned.
+Date: 2026-11-30. Status: approved on 2026-11-30. The store is planned in
+`docs/superpowers/plans/2026-11-30-telemetry-history-store.md`. The dashboard
+gets its own plan and branch.
 
 ## Intent
 
@@ -150,15 +152,18 @@ A flight is one armed period of one drone.
 - It **opens** at the first sample with `armed` true and a drone link, when no
   flight is open.
 - It **closes** at the first later sample with `armed` false and a drone link.
+  That sample belongs to the flight.
 - A sample without a drone link neither opens nor closes a flight: the laptop
   is repeating old values.
 - While a flight is open, every POST is stored, including those without a
   drone link. Those rows carry `link = 0` and no drone values, so a radio gap
   (rows with `link = 0`) can be told from an internet gap (no rows).
   Outside a flight, POSTs without a drone link are not stored.
-- If samples stop for 10 minutes during a flight, the timer closes it with
-  `end_observed` false and the end time of the last sample. If the drone
-  later reports still armed, that is a new flight.
+- If no sample with a drone link arrives for 10 minutes during a flight, the
+  flight is closed with `end_observed` false and the time of the last sample
+  that had a link. This covers both a laptop that went away and a drone that
+  was powered off while armed. If the drone later reports still armed, that
+  is a new flight.
 - The summary is computed once, at close, from the flight's own samples.
   While the flight is open its D1 row exists with empty end fields.
 - A flight's `command_id` is the first trip or fly-to command id seen in its
@@ -179,6 +184,8 @@ A flight is one armed period of one drone.
   existing mapping (`mirrorTarget`) and the legal moves, with the time the
   drone object saw the change. `mirrorOrder` is removed, so a read returns
   the stored order and no step can be stamped with a read time.
+- The forward does not depend on D1: an order follows its trip while D1 is
+  down.
 - The forward is at-least-once, and applying a status twice does nothing. A
   command with no order is normal (commands sent straight to
   `/commands`); its forward is dropped.
@@ -277,12 +284,12 @@ these steps.
 ## Testing and verification
 
 - **Pure logic, unit tests** (`node --test`, as in `landing/`): flight open
-  and close rules including both kinds of gap, the flight summary, the
-  sample-to-row mapping, the Access token check.
+  and close rules including both kinds of gap and the 10 minute rule, the
+  flight summary, the sample-to-row mapping, the copy step (batches, a failed
+  write keeps its rows, idempotent statements), the Access token check.
 - **End to end, local** (`wrangler dev` with a local D1, extending
   `test/e2e.mjs`): a simulated flight gives one flight row with the right
-  summary and one sample per POST; a flight whose samples stop is closed as
-  unobserved; running the copy twice adds nothing; with the D1 table missing
+  summary and one sample per POST; with the D1 table missing
   the POST still succeeds and the rows arrive once the table exists; an order
   reaches `in_flight` and then `delivered` with the trip's times and no read
   of the order in between. The existing "mirrors to" checks become short

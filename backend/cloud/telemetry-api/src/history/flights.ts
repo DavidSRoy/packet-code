@@ -66,6 +66,13 @@ function nums(rows: SampleRow[], col: "height_m" | "batt_v" | "batt_pct" | "batt
   return rows.map((r) => num(r[col])).filter((v) => v !== null);
 }
 
+/** The largest (sign 1) or smallest (sign -1) value, or null for none. A loop: a long flight would exceed a spread's argument limit. */
+function extreme(values: number[], sign: 1 | -1): number | null {
+  let best: number | null = null;
+  for (const v of values) if (best === null || v * sign > best * sign) best = v;
+  return best;
+}
+
 function haversineM(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const rad = Math.PI / 180;
   const dLat = (lat2 - lat1) * rad;
@@ -115,13 +122,13 @@ export function summarizeFlight(id: string, rows: SampleRow[], endedAt: number, 
     end_observed: observed ? 1 : 0,
     duration_s: (endedAt - startedAt) / 1000,
     sample_count: rows.length,
-    max_height_m: heights.length ? Math.max(...heights) : null,
-    max_ground_speed_ms: speeds.length ? Math.max(...speeds) : null,
+    max_height_m: extreme(heights, 1),
+    max_ground_speed_ms: extreme(speeds, 1),
     distance_m: distance,
     batt_pct_start: pcts[0] ?? null,
     batt_pct_end: pcts[pcts.length - 1] ?? null,
     mah_used: mahs.length ? mahs[mahs.length - 1] - mahs[0] : null,
-    min_batt_v: volts.length ? Math.min(...volts) : null,
+    min_batt_v: extreme(volts, -1),
     gps_worst_quality: worst >= 0 ? GPS_RANK[worst] : null,
     command_id: commandId,
     start_lat: fixes[0]?.lat ?? null,

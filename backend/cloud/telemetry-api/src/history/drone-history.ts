@@ -42,22 +42,44 @@ export function ensureMessageSync(sql: SqlStorage): void {
   try { sql.exec("ALTER TABLE messages ADD COLUMN synced INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
 }
 
-/** Records the current state of a command row as one step. A step that can move an order waits to be forwarded. */
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** Runs history work that sits on a command or telemetry POST: a failure is logged and returns `fallback`, so the
+ * POST keeps its normal reply. */
+function contained<T>(fn: string, what: string, context: Record<string, string>, fallback: T, work: () => T): T {
+  try {
+    return work();
+  } catch (e) {
+    console.error(`[History:${fn}] ${what} — ${JSON.stringify({ ...context, error: errorText(e) })}`);
+    return fallback;
+  }
+}
+
+/** Records the current state of a command row as one step. A step that can move an order waits to be forwarded.
+ * Never throws. */
 export function recordCommandEvent(sql: SqlStorage, commandId: string, now: number): void {
-  const status = sql.exec<{ status: string }>("SELECT status FROM commands WHERE id = ?", commandId).toArray()[0]?.status;
-  if (status === undefined) return;
-  sql.exec(`INSERT INTO command_events (command_id, ts, action, pad, args, status, reason, synced, forwarded)
-    SELECT id, ?, action, pad, args, status, reason, 0, ? FROM commands WHERE id = ?`,
-    now, orderStatusForCommand(status) === null ? 1 : 0, commandId);
+  contained("recordCommandEvent", "step not recorded", { command: commandId }, undefined, () => {
+    const status = sql.exec<{ status: string }>("SELECT status FROM commands WHERE id = ?", commandId).toArray()[0]?.status;
+    if (status === undefined) return;
+    sql.exec(`INSERT INTO command_events (command_id, ts, action, pad, args, status, reason, synced, forwarded)
+      SELECT id, ?, action, pad, args, status, reason, 0, ? FROM commands WHERE id = ?`,
+      now, orderStatusForCommand(status) === null ? 1 : 0, commandId);
+  });
 }
 
-/** The newest command step number, or 0. A change of this number means a status changed. */
-export function lastCommandEventSeq(sql: SqlStorage): number {
-  return sql.exec<{ n: number | null }>("SELECT max(seq) AS n FROM command_events").one().n ?? 0;
+/** The newest command step number, or 0. A change of this number means a status changed. Never throws. */
+export function lastCommandEventSeq(sql: SqlStorage, droneId: string): number {
+  return contained("lastCommandEventSeq", "step number not read", { drone: droneId }, 0,
+    () => sql.exec<{ n: number | null }>("SELECT max(seq) AS n FROM command_events").one().n ?? 0);
 }
 
+/** Never throws. */
 export function rememberDroneId(sql: SqlStorage, id: string): void {
-  sql.exec("INSERT INTO meta (k, v) VALUES ('drone_id', ?) ON CONFLICT (k) DO NOTHING", id);
+  contained("rememberDroneId", "drone id not stored", { drone: id }, undefined, () => {
+    sql.exec("INSERT INTO meta (k, v) VALUES ('drone_id', ?) ON CONFLICT (k) DO NOTHING", id);
+  });
 }
 
 function metaValue(sql: SqlStorage, key: string): string | null {
@@ -102,8 +124,12 @@ export function closeStaleFlight(sql: SqlStorage, now: number): void {
   if (stale) closeFlight(sql, stale.id, stale.endedAt, false);
 }
 
-/** Writes one telemetry POST to the local tables and opens or closes the flight. Synchronous on purpose. */
-export function recordSample(sql: SqlStorage, t: Telemetry, now: number): void {
+/** Writes one telemetry POST to the local tables and opens or closes the flight. Synchronous on purpose. Never throws. */
+export function recordSample(sql: SqlStorage, droneId: string, t: Telemetry, now: number): void {
+  contained("recordSample", "sample not recorded", { drone: droneId }, undefined, () => writeSample(sql, t, now));
+}
+
+function writeSample(sql: SqlStorage, t: Telemetry, now: number): void {
   const step = stepFlight(openFlightOf(sql), { ts: now, link: t.link !== false, armed: t.armed === true }, newFlightId);
   if (step.stale) closeFlight(sql, step.stale.id, step.stale.endedAt, false);
   if (step.opened) sql.exec("INSERT INTO flights (id, started_at) VALUES (?, ?)", step.opened, now);
@@ -114,6 +140,18 @@ export function recordSample(sql: SqlStorage, t: Telemetry, now: number): void {
       ...SAMPLE_COLUMNS.map((c) => row[c.name]));
   }
   if (step.closed) closeFlight(sql, step.closed, now, true);
+}
+
+/** Arms the alarm after a telemetry POST: at once when a command status changed, else in FLUSH_MS unless one is set.
+ * Never throws. */
+export async function armHistoryAlarm(storage: DurableObjectStorage, droneId: string, isStatusChanged: boolean,
+  now: number): Promise<void> {
+  try {
+    if (isStatusChanged) await storage.setAlarm(Date.now());
+    else if ((await storage.getAlarm()) === null) await storage.setAlarm(now + FLUSH_MS);
+  } catch (e) {
+    console.error(`[History:armHistoryAlarm] alarm not set — ${JSON.stringify({ drone: droneId, error: errorText(e) })}`);
+  }
 }
 
 async function copySamples(sql: SqlStorage, droneId: string, sink: HistorySink): Promise<number> {

@@ -55,7 +55,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { cleanRadio } from "./history/sample.ts";
 import type { Radio } from "./history/sample.ts";
-import { FLUSH_MS, ensureDroneHistory, ensureMessageSync, lastCommandEventSeq, recordCommandEvent, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
+import { armHistoryAlarm, ensureDroneHistory, ensureMessageSync, lastCommandEventSeq, recordCommandEvent, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
 import { KEEP_MS, d1Sink } from "./history/sink.ts";
 import { applyCommandStatus, armOrderAlarm, ensureOrderHistory, filedPlan, logOrderEvent, runOrderAlarm, trailOrder } from "./history/order-history.ts";
 import { ORDER_NEXT, ORDER_STATUS } from "./orders-rules.ts";
@@ -563,9 +563,9 @@ export class DroneState extends DurableObject<Env> {
 
   async ingest(id: string, t: Telemetry): Promise<{ id: string; action: string; pad: string | null; args: unknown } | null> {
     const now = Date.now();
-    const stepsBefore = lastCommandEventSeq(this.ctx.storage.sql);
+    const stepsBefore = lastCommandEventSeq(this.ctx.storage.sql, id);
     const next = this.exchange(t, now);
-    const isStatusChanged = lastCommandEventSeq(this.ctx.storage.sql) !== stepsBefore;
+    const isStatusChanged = lastCommandEventSeq(this.ctx.storage.sql, id) !== stepsBefore;
     delete t.acks;
     const sql0 = this.ctx.storage.sql;
     for (const m of t.messages ?? []) sql0.exec("INSERT OR IGNORE INTO messages (ts, sev, text) VALUES (?,?,?)", m.ts, m.sev, m.text);
@@ -573,17 +573,16 @@ export class DroneState extends DurableObject<Env> {
     delete t.messages;
     const s: Stored = { t, received_at: now };
     const sql = this.ctx.storage.sql;
-    // persist first, then cache
+    // persist first, then cache, then the history (which never throws)
     sql.exec("INSERT OR REPLACE INTO latest (k, json) VALUES (1, ?)", JSON.stringify(s));
-    rememberDroneId(sql, id);
-    recordSample(sql, t, now);
     this.latest = s;
+    rememberDroneId(sql, id);
+    recordSample(sql, id, t, now);
     const msg = JSON.stringify({ type: "state", data: this.stateOf(id, now) });
     for (const ws of this.ctx.getWebSockets("state")) {
       try { ws.send(msg); } catch { /* socket closing */ }
     }
-    if (isStatusChanged) await this.ctx.storage.setAlarm(Date.now());
-    else if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + FLUSH_MS);
+    await armHistoryAlarm(this.ctx.storage, id, isStatusChanged, now);
     return next;
   }
 

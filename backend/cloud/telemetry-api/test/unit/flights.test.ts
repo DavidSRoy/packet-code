@@ -75,6 +75,14 @@ test("gps_worst_quality is bad when a bad row is present", () => {
   ], 3000, true);
   assert.equal(f.gps_worst_quality, "bad");
 });
+test("a 200,000-row flight summarizes without exceeding the argument limit", () => {
+  const rows = Array.from({ length: 200_000 }, (_, i) =>
+    row(i, { height_m: i % 1000, batt_v: 25 - (i % 5000) / 1000, vn_ms: i % 7, ve_ms: 0 }));
+  const f = summarizeFlight("flt_g", rows, 200_000, true);
+  assert.equal(f.max_height_m, 999);
+  assert.equal(f.min_batt_v, 25 - 4999 / 1000);
+  assert.equal(f.max_ground_speed_ms, 6);
+});
 test("the flight statement replaces by id", () => {
   const s = flightStatement("d1", summarizeFlight("flt_b", [row(1000, {})], 1000, true));
   assert.match(s.sql, /^INSERT OR REPLACE INTO flights \(id, drone_id,/);

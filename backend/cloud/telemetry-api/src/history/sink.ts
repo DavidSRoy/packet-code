@@ -15,6 +15,7 @@ export function nextAlarmDelay(o: AlarmOutcome): number | null {
   if (o.pending) return 0;
   return o.openFlight ? FLUSH_MS : null;
 }
+
 export interface HistoryStatement { sql: string; params: (string | number | null)[] }
 export interface HistorySink { write(statements: HistoryStatement[]): Promise<void> }
 

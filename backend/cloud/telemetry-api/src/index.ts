@@ -53,6 +53,7 @@
  * The box pose (box_camera) is telemetry: it also comes over the radio.
  */
 import { DurableObject } from "cloudflare:workers";
+import type { Radio } from "./history/sample.ts";
 
 export interface Env {
   DRONE: DurableObjectNamespace<DroneState>;
@@ -145,6 +146,7 @@ export interface Telemetry {
   home_lat?: number | null; home_lon?: number | null;
   autonomy?: Autonomy | null;
   acks?: Ack[];
+  radio?: Radio | null;
 }
 
 interface Stored { t: Telemetry; received_at: number }

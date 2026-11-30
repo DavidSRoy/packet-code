@@ -113,5 +113,32 @@ check("a deleted order stays in history", await until(async () => {
   return o[0]?.status === "cancelled" && o[0].deleted_at !== null && n === 3;
 }));
 
+// Task 8: the trip moves the order with no reader
+const T = `trip-${Date.now() % 1e6}`;
+const dTel = (mission) => ({ ts: Date.now(), link: true, lat: 47.6625, lon: -122.2950, batt_pct: 80,
+  autonomy: { sa_on: true, pad: "qfc",
+    pads: { qfc: { name: "QFC", lat: 47.6625, lon: -122.2950 }, uplace: { name: "UPLACE", lat: 47.664, lon: -122.299 } },
+    can_goto: ["uplace"], mission: { state: "idle", ...(mission ?? {}) } } });
+await post(tel(T), dTel());
+await post(`/v1/drones/${T}/routes`, { pads: { qfc: { name: "QFC", lat: 47.6625, lon: -122.2950 } },
+  routes: [{ from: "qfc", to: "uplace", approved: true, path: [[47.6625, -122.2950], [47.664, -122.299]], length_m: 500, est_time_s: 120 }] });
+r = await post("/v1/orders", { items: [item], pickup: "qfc", dropoff: "uplace" }, RD);
+const TO = (await r.json()).id;
+await patch(`/v1/orders/${TO}`, { status: "accepted", drone_id: T });
+await patch(`/v1/orders/${TO}`, { status: "picked_up" });
+r = await patch(`/v1/orders/${TO}`, { status: "loaded" });
+const DC = (await r.json()).command_id;
+await post(tel(T), dTel({ state: "enroute", cmd_id: DC }));
+await new Promise((res) => setTimeout(res, 1200));
+await post(tel(T), dTel({ state: "arrived", cmd_id: DC }));
+// no GET of the order between the two POSTs
+check("the trip moves the order with no reader", await until(async () => {
+  const e = await d1(`SELECT status, ts FROM order_events WHERE order_id = '${TO}' AND source = 'trip' ORDER BY seq`);
+  const c = await d1(`SELECT status, ts FROM command_events WHERE command_id = '${DC}' AND status IN ('in_progress', 'done') ORDER BY seq`);
+  return e.map((x) => x.status).join() === "in_flight,delivered" && c.length === 2
+    && e[0].ts === c[0].ts && e[1].ts === c[1].ts && e[1].ts - e[0].ts >= 1000;
+}));
+check("a read returns the stored order", (await (await get(`/v1/orders/${TO}`)).json()).status === "delivered");
+
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log("ALL PASS");

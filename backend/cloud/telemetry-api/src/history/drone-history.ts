@@ -1,4 +1,5 @@
 import type { Telemetry } from "../index.ts";
+import { orderStatusForCommand } from "../orders-rules.ts";
 import { staleFlight, stepFlight, summarizeFlight, flightStatement } from "./flights.ts";
 import type { FlightRow, OpenFlight } from "./flights.ts";
 import { SAMPLE_COLUMNS, sampleStatement, toSampleRow } from "./sample.ts";
@@ -41,10 +42,13 @@ export function ensureMessageSync(sql: SqlStorage): void {
   try { sql.exec("ALTER TABLE messages ADD COLUMN synced INTEGER NOT NULL DEFAULT 0"); } catch { /* already there */ }
 }
 
-/** Records the current state of a command row as one step. Forwarded is 1 until Task 8 forwards steps. */
+/** Records the current state of a command row as one step. A step that can move an order waits to be forwarded. */
 export function recordCommandEvent(sql: SqlStorage, commandId: string, now: number): void {
+  const status = sql.exec<{ status: string }>("SELECT status FROM commands WHERE id = ?", commandId).toArray()[0]?.status;
+  if (status === undefined) return;
   sql.exec(`INSERT INTO command_events (command_id, ts, action, pad, args, status, reason, synced, forwarded)
-    SELECT id, ?, action, pad, args, status, reason, 0, 1 FROM commands WHERE id = ?`, now, commandId);
+    SELECT id, ?, action, pad, args, status, reason, 0, ? FROM commands WHERE id = ?`,
+    now, orderStatusForCommand(status) === null ? 1 : 0, commandId);
 }
 
 /** The newest command step number, or 0. A change of this number means a status changed. */
@@ -179,17 +183,18 @@ async function forwardCommandEvents(sql: SqlStorage, forward: (e: CommandEvent) 
   return rows.length;
 }
 
-/** Copies samples after the cursor, then flights, messages and command steps. Never throws: a failed stage is logged and reported. */
+/** Forwards command steps, then copies samples after the cursor, flights, messages and command steps. The stages do not
+ * depend on each other. Never throws: a failed stage is logged and reported. */
 export async function flushDroneHistory(
   sql: SqlStorage, droneId: string, sink: HistorySink, forward: (e: CommandEvent) => Promise<void>,
 ): Promise<FlushResult> {
   const result: FlushResult = { pending: false, failed: false };
   const stages: [string, number, () => Promise<number>][] = [
+    ["forward", EVENT_BATCH, () => forwardCommandEvents(sql, forward)],
     ["samples", SAMPLE_BATCH, () => copySamples(sql, droneId, sink)],
     ["flights", FLIGHT_BATCH, () => copyFlights(sql, droneId, sink)],
     ["messages", MESSAGE_BATCH, () => copyMessages(sql, droneId, sink)],
     ["command_events", EVENT_BATCH, () => copyCommandEvents(sql, droneId, sink)],
-    ["forward", EVENT_BATCH, () => forwardCommandEvents(sql, forward)],
   ];
   for (const [stage, batch, copy] of stages) {
     try {

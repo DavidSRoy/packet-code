@@ -202,7 +202,7 @@ No new endpoints: dispatch runs inside `PATCH /v1/orders/<id>`.
 
 1. **Accept files the plan.** When an order moves to `accepted` with a `drone_id`, dispatch checks the drone is online, backend control is on (SA switch), battery is at least 60%, the drone sits at the pickup pad, and an approved `pickup → dropoff` route exists in the laptop-uploaded routes. Then it files the whole flight plan (`from`, `to`, `route_path`, `length_m`, `est_time_s`) on the order. Any failed check keeps the order `accepted` with a `dispatch deferred: …` reason.
 2. **Loaded releases the trip.** When the order moves to `loaded` with a filed plan, dispatch issues `{"action": "goto", "pad": "<dropoff>"}` to the drone and links `command_id`.
-3. **Reads mirror the trip.** `GET` (one or list) folds the command status into the order: trip running → `in_flight`, `done` → `delivered`, `failed`/`rejected`/`expired`/`stopped_by_pilot` → `failed` with the command's reason. Only legal state-machine moves are written.
+3. **The trip moves the order.** Within about a second of each command status change, the drone forwards it to the order: trip running → `in_flight`, `done` → `delivered`, `failed`/`rejected`/`expired`/`stopped_by_pilot` → `failed` with the command's reason. Only legal state-machine moves are written, and the step is stamped with the time the command changed. `GET` (one or list) returns the stored order and writes nothing.
 
 Accepting without a drone is `400`. Auto-retry, multi-drone choice, and reassignment of stuck deliveries are follow-ups.
 

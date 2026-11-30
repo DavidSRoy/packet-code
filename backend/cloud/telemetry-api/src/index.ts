@@ -57,9 +57,8 @@ import { cleanRadio } from "./history/sample.ts";
 import type { Radio } from "./history/sample.ts";
 import { FLUSH_MS, ensureDroneHistory, ensureMessageSync, lastCommandEventSeq, recordCommandEvent, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
 import { KEEP_MS, d1Sink } from "./history/sink.ts";
-import { armOrderAlarm, ensureOrderHistory, logOrderEvent, recordOrderEvent, runOrderAlarm } from "./history/order-history.ts";
-import type { OrderEventSource } from "./history/order-history.ts";
-import { ORDER_NEXT, ORDER_STATUS, orderStatusForCommand } from "./orders-rules.ts";
+import { applyCommandStatus, armOrderAlarm, ensureOrderHistory, filedPlan, logOrderEvent, runOrderAlarm, trailOrder } from "./history/order-history.ts";
+import { ORDER_NEXT, ORDER_STATUS } from "./orders-rules.ts";
 import type { OrderStatus } from "./orders-rules.ts";
 
 export interface Env {
@@ -589,7 +588,9 @@ export class DroneState extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    await runHistoryAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), async () => {}, this.alarms++);
+    await runHistoryAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), async (e) => {
+      await this.env.ORDERS.getByName("orders").onCommandStatus(e.command_id, e.status, e.reason, e.ts);
+    }, this.alarms++);
   }
 
   private recentMessages(n: number) {
@@ -776,16 +777,8 @@ export class Orders extends DurableObject<Env> {
     });
   }
 
-  private alarms = 0;
-
   async alarm(): Promise<void> {
-    await runOrderAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), this.alarms++);
-  }
-
-  /** Logs the order as it is now as one trail event. Call straight after the change, with no await between. */
-  private async trail(id: string, source: OrderEventSource): Promise<void> {
-    const row = this.ctx.storage.sql.exec<OrderRow>("SELECT * FROM orders WHERE id = ?", id).toArray()[0];
-    if (row) await recordOrderEvent(this.ctx.storage, row, this.planOf(id), source);
+    await runOrderAlarm(this.ctx.storage, d1Sink(this.env.HISTORY));
   }
 
   async create(items: { name: string; qty: number }[], pickup: string, dropoff: string) {
@@ -795,14 +788,12 @@ export class Orders extends DurableObject<Env> {
     sql.exec("INSERT INTO orders (id, status, items, pickup, dropoff, drone_id, command_id, reason, " +
              "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
       id, "placed", JSON.stringify(items), pickup, dropoff, null, null, null, now, now);
-    await this.trail(id, "api");
+    await trailOrder(this.ctx.storage, id, "api");
     return orderOut(sql.exec<OrderRow>("SELECT * FROM orders WHERE id = ?", id).one(), null);
   }
 
   private planOf(id: string): FlightPlan | null {
-    const r = this.ctx.storage.sql.exec<{ plan: string }>(
-      "SELECT plan FROM flight_plans WHERE order_id = ?", id).toArray()[0];
-    return r ? JSON.parse(r.plan) as FlightPlan : null;
+    return filedPlan(this.ctx.storage.sql, id);
   }
 
   async get(id: string) {
@@ -822,14 +813,14 @@ export class Orders extends DurableObject<Env> {
   async putFlightPlan(orderId: string, plan: FlightPlan) {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO flight_plans (order_id, plan, created_at, updated_at) " +
                              "VALUES (?,?,?,?)", orderId, JSON.stringify(plan), Date.now(), Date.now());
-    await this.trail(orderId, "dispatch");
+    await trailOrder(this.ctx.storage, orderId, "dispatch");
   }
 
   /** Release: attach the filed plan's trip command, clearing any deferral. Dispatch-owned. */
   async linkCommand(id: string, commandId: string) {
     this.ctx.storage.sql.exec("UPDATE orders SET command_id = ?, reason = NULL, updated_at = ? WHERE id = ?",
       commandId, Date.now(), id);
-    await this.trail(id, "dispatch");
+    await trailOrder(this.ctx.storage, id, "dispatch");
     return this.get(id);
   }
 
@@ -837,16 +828,13 @@ export class Orders extends DurableObject<Env> {
   async setReason(id: string, reason: string | null) {
     this.ctx.storage.sql.exec("UPDATE orders SET reason = ?, updated_at = ? WHERE id = ?",
       reason, Date.now(), id);
-    await this.trail(id, "dispatch");
+    await trailOrder(this.ctx.storage, id, "dispatch");
     return this.get(id);
   }
 
-  /** Command-mirror writes; the caller guarantees a legal move. */
-  async setStatus(id: string, status: OrderStatus, reason: string | null) {
-    this.ctx.storage.sql.exec("UPDATE orders SET status = ?, reason = ?, updated_at = ? WHERE id = ?",
-      status, reason, Date.now(), id);
-    await this.trail(id, "trip");
-    return this.get(id);
+  /** A trip command changed status: the drone object forwards each step here. */
+  async onCommandStatus(commandId: string, cmdStatus: string, reason: string | null, ts: number): Promise<void> {
+    await applyCommandStatus(this.ctx.storage, commandId, cmdStatus, reason, ts);
   }
 
   /** Advance status (validated against ORDER_NEXT) and/or assign a drone. command_id is dispatch-owned. */
@@ -880,7 +868,7 @@ export class Orders extends DurableObject<Env> {
     const now = Date.now();
     sql.exec("UPDATE orders SET status = ?, drone_id = ?, reason = ?, updated_at = ? WHERE id = ?",
       status, drone, reason, now, id);
-    await this.trail(id, "api");
+    await trailOrder(this.ctx.storage, id, "api");
     return { order: orderOut(sql.exec<OrderRow>("SELECT * FROM orders WHERE id = ?", id).one(), this.planOf(id)) };
   }
 
@@ -966,22 +954,6 @@ async function dispatch(env: Env, id: string): Promise<OrderOut | null> {
   return planned;
 }
 
-/** Fold the trip command's progress into the order on read. Writes only legal moves. */
-async function mirrorOrder(env: Env, o: OrderOut): Promise<OrderOut> {
-  if (!o.command_id || !o.drone_id) return o;
-  if (ORDER_NEXT[o.status as OrderStatus].length === 0) return o;
-  let cmd: Awaited<ReturnType<DroneState["getCommand"]>>;
-  try {
-    cmd = await env.DRONE.getByName(o.drone_id).getCommand(o.command_id);
-  } catch { return o; }
-  if (!cmd) return o;
-  const target = orderStatusForCommand(cmd.status);
-  if (!target || target === o.status) return o;
-  if (!ORDER_NEXT[o.status as OrderStatus].includes(target)) return o;
-  const reason = target === "failed" ? (cmd.reason ?? o.reason ?? "trip failed") : o.reason;
-  return (await env.ORDERS.getByName("orders").setStatus(o.id, target, reason)) ?? o;
-}
-
 /* ---------------- router ---------------- */
 
 const CORS = {
@@ -1055,13 +1027,13 @@ export default {
           return error(400, `status must be one of ${ORDER_STATUS.join(", ")}`);
         const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 100) || 100, 1), 500);
         const found = await orders.list(st, limit);
-        return json({ orders: await Promise.all(found.map((o) => mirrorOrder(env, o))) });
+        return json({ orders: found });
       }
       if (parts.length === 3 && ORDER_ID.test(parts[2])) {
         const oid = parts[2];
         if (request.method === "GET") {
           const o = await orders.get(oid);
-          return o ? json(await mirrorOrder(env, o)) : error(404, "no such order");
+          return o ? json(o) : error(404, "no such order");
         }
         if (request.method === "PATCH") {
           let b: Record<string, unknown>;
@@ -1073,7 +1045,7 @@ export default {
           // the same status to retry after fixing a dispatch-deferred reason.
           if (b.status === "accepted" || order.status === "loaded")
             order = (await dispatch(env, oid)) ?? order;
-          return json(await mirrorOrder(env, order));
+          return json(order);
         }
         if (request.method === "DELETE") {
           const r = await orders.remove(oid);

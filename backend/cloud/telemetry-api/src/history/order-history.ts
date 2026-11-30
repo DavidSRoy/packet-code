@@ -1,4 +1,6 @@
 import type { FlightPlan, OrderRow } from "../index.ts";
+import { ORDER_STATUS, tripMove } from "../orders-rules.ts";
+import type { OrderStatus } from "../orders-rules.ts";
 import { nextAlarmDelay } from "./drone-history.ts";
 import { KEEP_MS, RETRY_MS, copyPending } from "./sink.ts";
 import type { FlushResult, HistorySink, HistoryStatement } from "./sink.ts";
@@ -41,6 +43,41 @@ export async function recordOrderEvent(storage: DurableObjectStorage, row: Order
   await armOrderAlarm(storage);
 }
 
+/** The flight plan filed for an order, or null. */
+export function filedPlan(sql: SqlStorage, orderId: string): FlightPlan | null {
+  const r = sql.exec<{ plan: string }>("SELECT plan FROM flight_plans WHERE order_id = ?", orderId).toArray()[0];
+  return r ? JSON.parse(r.plan) as FlightPlan : null;
+}
+
+/** Logs the order as it is now as one event, then arms the alarm. Call straight after the change, with no await between. */
+export async function trailOrder(storage: DurableObjectStorage, id: string, source: OrderEventSource): Promise<void> {
+  const row = storage.sql.exec<OrderRow>("SELECT * FROM orders WHERE id = ?", id).toArray()[0];
+  if (row) await recordOrderEvent(storage, row, filedPlan(storage.sql, id), source);
+}
+
+function isOrderStatus(s: string): s is OrderStatus {
+  return (ORDER_STATUS as readonly string[]).includes(s);
+}
+
+/**
+ * A command step reached the order that owns the command: moves the order when the move is legal, logs it as a trip
+ * event at the step's time and arms the alarm. Returns whether the order moved. Safe to call twice with the same
+ * arguments (the second call finds the order already moved), and fine for a command with no order.
+ */
+export async function applyCommandStatus(storage: DurableObjectStorage, commandId: string, cmdStatus: string,
+  reason: string | null, ts: number): Promise<boolean> {
+  const sql = storage.sql;
+  const row = sql.exec<OrderRow>("SELECT * FROM orders WHERE command_id = ?", commandId).toArray()[0];
+  if (!row || !isOrderStatus(row.status)) return false;
+  const target = tripMove(row.status, cmdStatus);
+  if (target === null) return false;
+  const why = target === "failed" ? (reason ?? row.reason ?? "trip failed") : row.reason;
+  sql.exec("UPDATE orders SET status = ?, reason = ?, updated_at = ? WHERE id = ?", target, why, ts, row.id);
+  logOrderEvent(sql, { ...row, status: target, reason: why, updated_at: ts }, filedPlan(sql, row.id), "trip", ts, false);
+  await armOrderAlarm(storage);
+  return true;
+}
+
 function statementsOf(e: LocalOrderEvent): HistoryStatement[] {
   return [
     { sql: `INSERT OR REPLACE INTO orders (id, status, items, pickup, dropoff, drone_id, command_id, reason, flight_plan,
@@ -75,9 +112,13 @@ export function hasPendingOrderEvents(sql: SqlStorage): boolean {
   return sql.exec("SELECT 1 FROM order_events WHERE synced = 0 LIMIT 1").toArray().length > 0;
 }
 
+const alarmRuns = new WeakMap<DurableObjectStorage, number>();
+
 /** One alarm run: copy to D1, prune every 60th run, re-arm from storage. Always re-arms on an error. */
-export async function runOrderAlarm(storage: DurableObjectStorage, sink: HistorySink, run: number): Promise<void> {
+export async function runOrderAlarm(storage: DurableObjectStorage, sink: HistorySink): Promise<void> {
   const sql = storage.sql;
+  const run = alarmRuns.get(storage) ?? 0;
+  alarmRuns.set(storage, run + 1);
   try {
     const failed = (await flushOrderHistory(sql, sink)).failed;
     if (run % 60 === 0) sql.exec("DELETE FROM order_events WHERE ts < ? AND synced = 1", Date.now() - KEEP_MS);

@@ -334,14 +334,14 @@ The Worker keeps a permanent history in a D1 database named `packet-history` (bi
 
 ### Deploy (Cloudflare Workers Builds, from GitHub)
 
-The Worker deploys from this repository, branch `master`, root directory `backend/cloud/telemetry-api`. These are instructions. Nothing here is deployed yet.
+The Worker deploys from this repository, branch `master`, root directory `backend/cloud/telemetry-api`. These are instructions. The Worker is not deployed yet. Only the empty database exists.
 
 The account must be on the **Workers Paid** plan. The free plan allows 100,000 rows written per day. That limit would stop the Durable Object's writes, including the live state.
 
 Set it up one time:
 
-1. Create the D1 database: `npx wrangler d1 create packet-history`. Copy the `database_id` it prints.
-2. In `wrangler.jsonc`, put that id in `d1_databases` in place of the placeholder `00000000-0000-0000-0000-000000000000`. Commit the change.
+1. The D1 database `packet-history` exists. Its `database_id` is in `wrangler.jsonc`, under `d1_databases`. It has no tables yet.
+2. To deploy to a different account, create a database there with `npx wrangler d1 create packet-history` and put the `database_id` it prints in `wrangler.jsonc`.
 3. Apply the migrations: `npx wrangler d1 migrations apply packet-history --remote`. Do this before you deploy the Worker that writes to it.
 4. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **GitHub**. Authorize the Cloudflare GitHub app for this repository. The repo owner, or a repo admin, must approve this.
 5. Select this repository and set these build settings:

@@ -91,5 +91,27 @@ check("command steps reach D1 in order", await until(async () => {
   return e.map((x) => x.status).join() === "queued,delivered,accepted";
 }));
 
+// Task 7: orders and their steps reach D1
+const item = { name: "Bowl", qty: 2 };
+r = await post("/v1/orders", { items: [item], pickup: "qfc", dropoff: "uplace" }, RD);
+const A = (await r.json()).id;
+await patch(`/v1/orders/${A}`, { status: "cancelled", reason: "changed mind" });
+check("order and its steps reach D1", await until(async () => {
+  const o = await d1(`SELECT status, reason, deleted_at FROM orders WHERE id = '${A}'`);
+  const e = await d1(`SELECT status, source FROM order_events WHERE order_id = '${A}' ORDER BY seq`);
+  return o[0]?.status === "cancelled" && o[0].reason === "changed mind" && o[0].deleted_at === null
+    && e.map((x) => `${x.status}/${x.source}`).join() === "placed/api,cancelled/api";
+}));
+// created, cancelled and deleted before the first copy
+r = await post("/v1/orders", { items: [item], pickup: "qfc", dropoff: "uplace" }, RD);
+const B = (await r.json()).id;
+await patch(`/v1/orders/${B}`, { status: "cancelled" });
+await del(`/v1/orders/${B}`);
+check("a deleted order stays in history", await until(async () => {
+  const o = await d1(`SELECT status, deleted_at FROM orders WHERE id = '${B}'`);
+  const n = (await d1(`SELECT count(*) AS n FROM order_events WHERE order_id = '${B}'`))[0].n;
+  return o[0]?.status === "cancelled" && o[0].deleted_at !== null && n === 3;
+}));
+
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log("ALL PASS");

@@ -7,6 +7,10 @@
   "durable_objects": {
     "bindings": [{ "name": "DRONE", "class_name": "DroneState" }, { "name": "ORDERS", "class_name": "Orders" }]
   },
+  "d1_databases": [
+    // The database_id is local only. Tanner supplies the real one before deploy.
+    { "binding": "HISTORY", "database_name": "packet-history", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["DroneState"] },
     { "tag": "v2", "new_sqlite_classes": ["Orders"] }

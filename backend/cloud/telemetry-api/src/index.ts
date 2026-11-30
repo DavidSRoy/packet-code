@@ -57,6 +57,7 @@ import { DurableObject } from "cloudflare:workers";
 export interface Env {
   DRONE: DurableObjectNamespace<DroneState>;
   ORDERS: DurableObjectNamespace<Orders>;
+  HISTORY: D1Database;
   INGEST_TOKEN: string;
   READ_TOKEN: string;
   COMMAND_TOKEN: string;

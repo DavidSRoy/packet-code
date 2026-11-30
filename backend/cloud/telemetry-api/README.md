@@ -313,6 +313,7 @@ Env overrides: `API`, `DRONE_ID`, `INGEST_TOKEN` (mock), `API`, `READ_TOKEN`, `D
 ```bash
 npm install
 npm run check          # type check
+npm run db:local       # create or update the local history database (run before dev)
 npm run dev            # local at http://127.0.0.1:8787, tokens from .dev.vars
 npm test               # end-to-end test against npm run dev
 ```

@@ -19,6 +19,8 @@ fi
 npm ci
 npm run check
 
+CI=1 npm run db:local
+
 npx wrangler dev --port 8787 & DEV=$!
 trap "kill $DEV" EXIT
 for _ in $(seq 1 60); do

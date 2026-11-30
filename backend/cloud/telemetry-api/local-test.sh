@@ -18,6 +18,7 @@ fi
 
 npm ci
 npm run check
+npm run test:unit
 
 CI=1 npm run db:local
 

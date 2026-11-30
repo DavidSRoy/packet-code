@@ -89,6 +89,7 @@ How the laptop filters `position` (ground_control/gps_guard.py): on the ground, 
 |---|---|
 | `pilot_radio` | The pilot's RC link. `kill_switch_on` is the SD switch (motor stop). `backend_switch_on` is the SA switch (backend trips allowed). |
 | `fence` | The FC geofence: on or off, and the circle radius. |
+| `telemetry_radio` | The telemetry radio link as the laptop measures it: `gnd_db` and `air_db` (signal over noise, dB), `gnd_noise` and `air_noise` (noise floor, dBm), `rxerrors` (receive errors) and `age_s` (age of the reading). `null` when the laptop sends none. |
 | `box_camera` | The full box camera telemetry. See below. |
 | `camera` | Status of the best-effort camera frames. See below. |
 | `radio_snapshot` | The last box camera picture that came over the telemetry radio: `available`, `frame`, `captured_at`, `age_s`, `bytes`, `content_type`, `url` (`GET` it), and `radio` (the snapshot link: `state` `wifi` / `on` / `telemetry first`, `rate_pps`, `loss_pct`, `period_s`, `rx_bps`, the frame being received). |

@@ -13,11 +13,63 @@ const post = (p, body, h = ING) => fetch(BASE + p, { method: "POST", headers: h,
 const patch = (p, body, h = RD) => fetch(BASE + p, { method: "PATCH", headers: { ...h, "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const del = (p, h = RD) => fetch(BASE + p, { method: "DELETE", headers: h });
 const tel = (id) => "/v1/drones/" + id + "/telemetry";
-void [until, get, post, patch, del, tel, T0, BASE, ING, RD]; // shared with the history checks added by later tasks
 
 const tables = (await d1("SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name);
 for (const t of ["drones", "samples", "flights", "messages", "command_events", "orders", "order_events"])
   check(`history table ${t}`, tables.includes(t));
+
+const H = `hist-${Date.now() % 1e6}`;
+const sample = (i, over = {}) => ({ ts: Date.now(), link: true, lat: 37.7749 + i * 1e-5, lon: -122.4194, alt_msl: 30, height: 1.0 + i,
+  vn: 0.5, ve: 0, vd: -0.1, hdg: 317, roll: 0.5, pitch: -0.2, mode: "GUIDED", armed: true, batt_v: 24.6, batt_a: 18.2,
+  batt_pct: 80 - i, batt_mah: [100, 110, 125, 130][i], batt_min: 8.4, gps_fix: 3, sats: 18, home_lat: 37.7749, home_lon: -122.4194,
+  yaw: 181.5, batt_cap: 6500, batt_min_basis: "flight", rc_ok: true, rssi: 200, sd_stop: false, sa_on: true,
+  fence_on: true, fence_r: 50, camera_live: false,
+  lat_fc: 37.7752, lon_fc: -122.4194, gps_q: "bad", gps_why: ["6 sats", "jump filtered"], gps_hdop: 2.5, gps_hacc: 12.3, pos_filtered: true,
+  box_camera: { source: "radio", age_s: 0.3, box: { id: 1, tags: null, ntags: 2, px_per_cell: 28.6,
+    drone_m: [0.21, -0.01, 0.27], camera_m: [null, null, 0.24], yaw_deg: 179.8, tilt_deg: 3.5 } },
+  radio: { gnd_db: 27.4, gnd_noise: -89, air_db: 34.7, air_noise: -95, rxerrors: 271, age_s: 0.4 },
+  messages: [{ ts: T0 + i, sev: 4, text: `msg ${i}` }], ...over });
+
+// 2 samples with a link but no GPS fix, 3 armed, 1 disarmed
+for (const s of [{ armed: false, lat: null, lon: null }, { armed: false, lat: null, lon: null }]) await post(tel(H), sample(0, s));
+for (let i = 0; i < 3; i++) await post(tel(H), sample(i));
+await post(tel(H), sample(3, { armed: false, height: 0, lat: 37.7749 + 2e-5 }));
+const q = (sql) => d1(sql.replaceAll("$H", `'${H}'`));
+check("6 samples reach D1", await until(async () => (await q("SELECT count(*) AS n FROM samples WHERE drone_id = $H"))[0].n === 6));
+check("samples without a fix are kept", (await q("SELECT count(*) AS n FROM samples WHERE drone_id = $H AND lat IS NULL"))[0].n === 2);
+const s0 = (await q("SELECT * FROM samples WHERE drone_id = $H AND armed = 1 ORDER BY ts LIMIT 1"))[0];
+check("sample fields", s0.batt_pct === 80 && s0.gps_quality === "bad" && s0.rc_rssi === 200 && s0.backend_switch_on === 1
+  && s0.box_x_m === 0.21 && s0.radio_gnd_db === 27.4 && s0.radio_air_noise_dbm === -95 && s0.link === 1);
+const fl = await q("SELECT * FROM flights WHERE drone_id = $H");
+check("one closed flight", fl.length === 1 && fl[0].ended_at !== null && fl[0].end_observed === 1 && fl[0].sample_count === 4);
+check("flight summary", fl[0].max_height_m === 3 && fl[0].batt_pct_start === 80 && fl[0].batt_pct_end === 77
+  && fl[0].mah_used === 30 && fl[0].distance_m > 2.0 && fl[0].distance_m < 2.5 && fl[0].command_id === null);
+check("4 samples carry the flight", (await q(`SELECT count(*) AS n FROM samples WHERE flight_id = '${fl[0].id}'`))[0].n === 4);
+check("drone is registered", (await q("SELECT count(*) AS n FROM drones WHERE id = $H"))[0].n === 1);
+let j = await (await get(`/v1/drones/${H}/track?since=0`)).json();
+check("/track is unchanged: only samples with a fix", j.count === 4 && j.points[0].height_m === 1);
+j = await (await get(`/v1/drones/${H}/state`)).json();
+check("/state has telemetry_radio", j.telemetry_radio.gnd_db === 27.4 && j.telemetry_radio.rxerrors === 271);
+
+// Review Focus 1: arm and disarm inside one copy interval
+const S = `short-${Date.now() % 1e6}`;
+await post(tel(S), sample(0));
+await post(tel(S), sample(1, { armed: false }));
+check("a short flight is one closed flight", await until(async () => {
+  const f = await d1(`SELECT * FROM flights WHERE drone_id = '${S}'`);
+  return f.length === 1 && f[0].ended_at !== null && f[0].sample_count === 2;
+}));
+
+// D1 outage: the POST still succeeds, and the rows arrive later
+const O = `outage-${Date.now() % 1e6}`;
+await d1("ALTER TABLE samples RENAME TO samples_off");
+const r1 = await post(tel(O), sample(0, { armed: false })), r2 = await post(tel(O), sample(1, { armed: false }));
+check("POST succeeds while D1 fails", r1.ok && r2.ok);
+check("live state still updates", (await (await get(`/v1/drones/${O}/position`)).json()).online === true);
+await new Promise((res) => setTimeout(res, 7000));
+await d1("ALTER TABLE samples_off RENAME TO samples");
+check("rows arrive after D1 recovers", await until(async () =>
+  (await d1(`SELECT count(*) AS n FROM samples WHERE drone_id = '${O}'`))[0].n === 2, 40000));
 
 if (fails) { console.log(`${fails} FAILED`); process.exit(1); }
 console.log("ALL PASS");

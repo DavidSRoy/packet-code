@@ -53,7 +53,11 @@
  * The box pose (box_camera) is telemetry: it also comes over the radio.
  */
 import { DurableObject } from "cloudflare:workers";
+import { cleanRadio } from "./history/sample.ts";
 import type { Radio } from "./history/sample.ts";
+import { FLUSH_MS, closeStaleFlight, droneIdOf, ensureDroneHistory, flushDroneHistory, hasOpenFlight,
+  pruneDroneHistory, recordSample, rememberDroneId } from "./history/drone-history.ts";
+import { RETRY_MS, d1Sink } from "./history/sink.ts";
 
 export interface Env {
   DRONE: DurableObjectNamespace<DroneState>;
@@ -213,6 +217,7 @@ function cleanTelemetry(body: unknown): Telemetry | string {
         .slice(-20).map(m => ({ ts: m.ts, sev: typeof m.sev === "number" ? m.sev : 6, text: m.text.slice(0, 200) }))
     : [];
   out.autonomy = cleanAutonomy(b.autonomy);
+  out.radio = cleanRadio(b.radio);
   out.acks = Array.isArray(b.acks)
     ? b.acks.filter((a): a is Ack => !!a && typeof a === "object" && typeof (a as Ack).id === "string")
         .slice(0, 10).map(a => ({ id: a.id.slice(0, 40), status: a.status === "accepted" ? "accepted" : "rejected",
@@ -342,6 +347,7 @@ function toState(id: string, s: Stored | null, now: number) {
     laptop: t.laptop ?? null,
     flyto: t.flyto ?? null,
     autonomy: toAutonomy(t.autonomy, t.recording),
+    telemetry_radio: t.radio ?? null,
   };
 }
 
@@ -414,7 +420,7 @@ function commandOut(c: CommandRow) {
 
 export class DroneState extends DurableObject<Env> {
   private latest: Stored | null = null;
-  private inserts = 0;
+  private alarms = 0;
   private gop: ArrayBuffer[] = [];            // frame records from the last keyframe, memory only (best effort)
   private gopBytes = 0;
   private frameAt: number | null = null;
@@ -423,9 +429,7 @@ export class DroneState extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS latest (k INTEGER PRIMARY KEY CHECK (k = 1), json TEXT NOT NULL)`);
-      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS track (
-        received_at INTEGER PRIMARY KEY, lat REAL, lon REAL, alt_msl REAL, height REAL,
-        vn REAL, ve REAL, vd REAL, hdg REAL, mode TEXT, armed INTEGER, batt_v REAL)`);
+      ensureDroneHistory(ctx.storage.sql);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS messages (
         ts INTEGER NOT NULL, sev INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (ts, text))`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS commands (
@@ -562,18 +566,33 @@ export class DroneState extends DurableObject<Env> {
     const sql = this.ctx.storage.sql;
     // persist first, then cache
     sql.exec("INSERT OR REPLACE INTO latest (k, json) VALUES (1, ?)", JSON.stringify(s));
-    if (t.lat != null && t.lon != null && !(t.lat === 0 && t.lon === 0)) {
-      sql.exec(`INSERT OR REPLACE INTO track VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        now, t.lat, t.lon, t.alt_msl ?? null, t.height ?? null, t.vn ?? null, t.ve ?? null, t.vd ?? null,
-        t.hdg ?? null, t.mode ?? null, t.armed ? 1 : 0, t.batt_v ?? null);
-      if (++this.inserts % 60 === 0) sql.exec("DELETE FROM track WHERE received_at < ?", now - TRACK_KEEP_MS);
-    }
+    rememberDroneId(sql, id);
+    recordSample(sql, t, now);
     this.latest = s;
     const msg = JSON.stringify({ type: "state", data: this.stateOf(id, now) });
     for (const ws of this.ctx.getWebSockets("state")) {
       try { ws.send(msg); } catch { /* socket closing */ }
     }
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + FLUSH_MS);
     return next;
+  }
+
+  /** Copies the local samples and flights to D1, then plans the next run. */
+  async alarm(): Promise<void> {
+    const sql = this.ctx.storage.sql;
+    try {
+      const now = Date.now();
+      closeStaleFlight(sql, now);
+      const droneId = droneIdOf(sql);
+      const flushed = droneId ? await flushDroneHistory(sql, droneId, d1Sink(this.env.HISTORY)) : { pending: false, failed: false };
+      if (this.alarms++ % 60 === 0) pruneDroneHistory(sql, now);
+      if (flushed.failed) await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
+      else if (flushed.pending) await this.ctx.storage.setAlarm(Date.now());
+      else if (hasOpenFlight(sql)) await this.ctx.storage.setAlarm(Date.now() + FLUSH_MS);
+    } catch (e) {
+      console.error(`[DroneState:alarm] history run failed — ${JSON.stringify({ error: e instanceof Error ? e.message : String(e) })}`);
+      await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
+    }
   }
 
   private recentMessages(n: number) {
@@ -645,7 +664,9 @@ export class DroneState extends DurableObject<Env> {
 
   async track(id: string, since: number, limit: number) {
     const rows = this.ctx.storage.sql.exec<Record<string, number | string | null>>(
-      `SELECT * FROM (SELECT * FROM track WHERE received_at >= ? ORDER BY received_at DESC LIMIT ?) ORDER BY received_at`,
+      `SELECT * FROM (SELECT ts AS received_at, lat, lon, alt_msl_m AS alt_msl, height_m AS height, vn_ms AS vn, ve_ms AS ve,
+         hdg_deg AS hdg, mode, armed FROM samples WHERE link = 1 AND lat IS NOT NULL AND ts >= ?
+         ORDER BY ts DESC LIMIT ?) ORDER BY received_at`,
       since, limit).toArray();
     return {
       drone_id: id,

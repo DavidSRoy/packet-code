@@ -327,34 +327,49 @@ READ_TOKEN=dev-read-token
 COMMAND_TOKEN=dev-command-token
 ```
 
+### The history database
+
+The Worker keeps a permanent history in a D1 database named `packet-history` (binding `HISTORY`): samples, flights, messages, command steps, orders and order steps. The Durable Object copies its rows to D1 in the background, so the history tables are filled a few seconds behind the live data. A failed copy never affects the telemetry POST. The rows wait in the Durable Object and are copied again later. `/track` and `/messages` still read the 24 h window from the Durable Object.
+
 ### Deploy (Cloudflare Workers Builds, from GitHub)
 
-Each push to `main` deploys the Worker. Set it up one time in the Cloudflare dashboard:
+The Worker deploys from this repository, branch `master`, root directory `backend/cloud/telemetry-api`. These are instructions. Nothing here is deployed yet.
 
-1. **Workers & Pages** → **Create application** → **GitHub**. Authorize the Cloudflare GitHub app for `sanjanas18/packethw`. The repo owner, or a repo admin, must approve this.
-2. Select the `packethw` repository and set these build settings:
+The account must be on the **Workers Paid** plan. The free plan allows 100,000 rows written per day. That limit would stop the Durable Object's writes, including the live state.
+
+Set it up one time:
+
+1. Create the D1 database: `npx wrangler d1 create packet-history`. Copy the `database_id` it prints.
+2. In `wrangler.jsonc`, put that id in `d1_databases` in place of the placeholder `00000000-0000-0000-0000-000000000000`. Commit the change.
+3. Apply the migrations: `npx wrangler d1 migrations apply packet-history --remote`. Do this before you deploy the Worker that writes to it.
+4. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **GitHub**. Authorize the Cloudflare GitHub app for this repository. The repo owner, or a repo admin, must approve this.
+5. Select this repository and set these build settings:
 
    | Field | Value |
    |---|---|
    | Project / Worker name | `packet-telemetry`. It must be the same as `name` in `wrangler.jsonc`, or the build fails. |
-   | Git branch | `main` |
-   | Root directory | `cloud/telemetry-api` |
+   | Git branch | `master` |
+   | Root directory | `backend/cloud/telemetry-api` |
    | Build command | empty |
    | Deploy command | `npx wrangler deploy` (default) |
-   | Build watch paths, if shown | include `cloud/telemetry-api/*`, so changes to other folders do not redeploy |
+   | Build watch paths, if shown | include `backend/cloud/telemetry-api/*`, so changes to other folders do not redeploy |
 
-3. Select **Save and Deploy**.
-4. Go to the Worker → **Settings** → **Variables & Secrets**. Add three values of type **Secret**:
+6. Select **Save and Deploy**.
+7. Go to the Worker → **Settings** → **Variables & Secrets**. Add three values of type **Secret**:
    - `INGEST_TOKEN`: a long random string. The laptop uses it.
    - `READ_TOKEN`: a different long random string. Give it to the app team.
    - `COMMAND_TOKEN`: a third long random string. Give it only to the backend service that sends trip commands.
 
    Do not put these in **Build variables and secrets**. Those values exist only during the build, not when the Worker runs. Until you set the secrets, every request gets `401`.
-5. Check the deploy: `curl https://packet-telemetry.<account>.workers.dev/v1/health`
+8. Check the deploy: `curl https://packet-telemetry.<account>.workers.dev/v1/health`
 
 To make a random token: `openssl rand -hex 32`
 
 Manual deploy, if you need it: `npx wrangler login`, then `npm run deploy`.
+
+### Cutover
+
+Point the laptop (`--cloud-url`) and the customer app at the new Worker only when no order is in progress. Nothing is moved from an old Worker. Its orders, flight plans and track stay behind.
 
 Then start the laptop server with the push on:
 

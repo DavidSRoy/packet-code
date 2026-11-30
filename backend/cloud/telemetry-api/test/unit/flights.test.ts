@@ -34,7 +34,7 @@ test("ten minutes with no drone link ends the flight unobserved", () => {
 test("summary of a flight", () => {
   const f = summarizeFlight("flt_a", [
     row(1000, { lat: 47, lon: -122, height_m: 0, vn_ms: 0, ve_ms: 0, batt_pct: 80, batt_mah: 100, batt_v: 24.0, gps_quality: "good" }),
-    row(2000, { lat: 47.00001, lon: -122, height_m: 5, vn_ms: 3, ve_ms: 4, batt_pct: 79, batt_mah: 110, batt_v: 23.1, gps_quality: "poor", trip_command_id: "cmd_9" }),
+    row(2000, { lat: 47.00001, lon: -122, height_m: 5, vn_ms: 3, ve_ms: 4, batt_pct: 79, batt_mah: 110, batt_v: 23.1, gps_quality: "poor", trip_state: "enroute", trip_command_id: "cmd_9" }),
     row(3000, { lat: 47.00002, lon: -122, height_m: 2, vn_ms: 0, ve_ms: 0, batt_pct: 78, batt_mah: 125, batt_v: 23.5, gps_quality: "good" }),
   ], 3000, true);
   assert.deepEqual([f.id, f.started_at, f.ended_at, f.end_observed, f.duration_s, f.sample_count], ["flt_a", 1000, 3000, 1, 2, 3]);
@@ -47,6 +47,33 @@ test("summary of a bench run with no GPS and no battery values", () => {
   assert.deepEqual([f.end_observed, f.sample_count, f.distance_m], [0, 2, 0]);
   assert.deepEqual([f.max_height_m, f.max_ground_speed_ms, f.batt_pct_start, f.batt_pct_end, f.mah_used, f.min_batt_v,
     f.gps_worst_quality, f.command_id, f.start_lat, f.end_lon], [null, null, null, null, null, null, null, null, null, null]);
+});
+test("a trip id counts only while the trip is active, so an old delivery's id is skipped", () => {
+  const f = summarizeFlight("flt_c", [
+    row(1000, { trip_state: "arrived", trip_command_id: "cmd_old" }),
+    row(2000, { trip_state: "arrived", trip_command_id: "cmd_old" }),
+    row(3000, { trip_state: "enroute", trip_command_id: "cmd_new" }),
+  ], 3000, true);
+  assert.equal(f.command_id, "cmd_new");
+});
+test("a flight where every row with an id is arrived or idle has no command", () => {
+  const f = summarizeFlight("flt_d", [
+    row(1000, { trip_state: "arrived", trip_command_id: "cmd_old" }),
+    row(2000, { trip_state: "idle", trip_command_id: "cmd_old", flyto_state: "idle", flyto_command_id: "cmd_fly_old" }),
+  ], 2000, true);
+  assert.equal(f.command_id, null);
+});
+test("a fly-to flight takes the fly-to id over an old trip id", () => {
+  const f = summarizeFlight("flt_e", [
+    row(1000, { trip_state: "arrived", trip_command_id: "cmd_old", flyto_state: "enroute", flyto_command_id: "cmd_fly" }),
+  ], 1000, true);
+  assert.equal(f.command_id, "cmd_fly");
+});
+test("gps_worst_quality is bad when a bad row is present", () => {
+  const f = summarizeFlight("flt_f", [
+    row(1000, { gps_quality: "good" }), row(2000, { gps_quality: "bad" }), row(3000, { gps_quality: "poor" }),
+  ], 3000, true);
+  assert.equal(f.gps_worst_quality, "bad");
 });
 test("the flight statement replaces by id", () => {
   const s = flightStatement("d1", summarizeFlight("flt_b", [row(1000, {})], 1000, true));

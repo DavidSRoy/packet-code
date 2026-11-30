@@ -54,6 +54,14 @@ function num(v: string | number | null | undefined): number | null {
 function text(v: string | number | null | undefined): string | null {
   return typeof v === "string" ? v : null;
 }
+const TRIP_ACTIVE = ["starting", "uploading", "enroute", "landing", "holding", "returning"];
+const FLYTO_ACTIVE = ["starting", "taking_off", "enroute", "landing"];
+
+/** The command id of a row's trip or fly-to, or null unless its state is one of `active`. */
+function activeId(state: string | number | null | undefined, id: string | number | null | undefined, active: string[]): string | null {
+  const s = text(state);
+  return s !== null && active.includes(s) ? text(id) : null;
+}
 function nums(rows: SampleRow[], col: "height_m" | "batt_v" | "batt_pct" | "batt_mah"): number[] {
   return rows.map((r) => num(r[col])).filter((v) => v !== null);
 }
@@ -93,9 +101,10 @@ export function summarizeFlight(id: string, rows: SampleRow[], endedAt: number, 
   let worst = -1;
   for (const r of rows) worst = Math.max(worst, GPS_RANK.indexOf(text(r.gps_quality) ?? ""));
 
+  // The laptop keeps a finished trip's or fly-to's id, so an id counts only while its state is active.
   let commandId: string | null = null;
   for (const r of rows) {
-    commandId = text(r.trip_command_id) ?? text(r.flyto_command_id);
+    commandId = activeId(r.trip_state, r.trip_command_id, TRIP_ACTIVE) ?? activeId(r.flyto_state, r.flyto_command_id, FLYTO_ACTIVE);
     if (commandId !== null) break;
   }
 

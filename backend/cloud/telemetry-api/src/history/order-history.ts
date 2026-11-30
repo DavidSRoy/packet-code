@@ -43,10 +43,18 @@ export async function recordOrderEvent(storage: DurableObjectStorage, row: Order
   await armOrderAlarm(storage);
 }
 
-/** The flight plan filed for an order, or null. */
+/** True for an object that carries a plan's identifying fields. */
+function isFlightPlan(v: unknown): v is FlightPlan {
+  return typeof v === "object" && v !== null && "order_id" in v && typeof v.order_id === "string"
+    && "from" in v && typeof v.from === "string" && "to" in v && typeof v.to === "string";
+}
+
+/** The flight plan filed for an order, or null when none is filed or the stored text is not a plan. */
 export function filedPlan(sql: SqlStorage, orderId: string): FlightPlan | null {
   const r = sql.exec<{ plan: string }>("SELECT plan FROM flight_plans WHERE order_id = ?", orderId).toArray()[0];
-  return r ? JSON.parse(r.plan) as FlightPlan : null;
+  if (!r) return null;
+  const plan: unknown = JSON.parse(r.plan);
+  return isFlightPlan(plan) ? plan : null;
 }
 
 /** Logs the order as it is now as one event, then arms the alarm. Call straight after the change, with no await between. */
@@ -56,7 +64,7 @@ export async function trailOrder(storage: DurableObjectStorage, id: string, sour
 }
 
 function isOrderStatus(s: string): s is OrderStatus {
-  return (ORDER_STATUS as readonly string[]).includes(s);
+  return ORDER_STATUS.some((x) => x === s);
 }
 
 /**

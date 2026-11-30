@@ -3,7 +3,7 @@ import { staleFlight, stepFlight, summarizeFlight, flightStatement } from "./fli
 import type { FlightRow, OpenFlight } from "./flights.ts";
 import { SAMPLE_COLUMNS, sampleStatement, toSampleRow } from "./sample.ts";
 import type { SampleRow } from "./sample.ts";
-import { KEEP_MS, copyPending } from "./sink.ts";
+import { KEEP_MS, RETRY_MS, copyPending } from "./sink.ts";
 import type { FlushResult, HistorySink, HistoryStatement } from "./sink.ts";
 
 export const FLUSH_MS = 5_000, SAMPLE_BATCH = 200;
@@ -139,4 +139,34 @@ export async function flushDroneHistory(sql: SqlStorage, droneId: string, sink: 
 export function pruneDroneHistory(sql: SqlStorage, now: number): void {
   sql.exec("DELETE FROM samples WHERE ts < ? AND ts <= ?", now - KEEP_MS, cursorOf(sql));
   sql.exec("DELETE FROM flights WHERE ended_at IS NOT NULL AND ended_at < ? AND copied = 2", now - KEEP_MS);
+}
+
+/** True while a sample is above the cursor or a flight's copied state is below its state. Read from storage. */
+export function hasPendingHistory(sql: SqlStorage): boolean {
+  return sql.exec("SELECT 1 FROM samples WHERE ts > ? LIMIT 1", cursorOf(sql)).toArray().length > 0
+    || sql.exec("SELECT 1 FROM flights WHERE copied < CASE WHEN ended_at IS NULL THEN 1 ELSE 2 END LIMIT 1").toArray().length > 0;
+}
+
+/** Milliseconds until the next alarm, or null for none. */
+export function nextAlarmDelay(failed: boolean, pending: boolean, openFlight: boolean): number | null {
+  if (failed) return RETRY_MS;
+  if (pending) return 0;
+  return openFlight ? FLUSH_MS : null;
+}
+
+/** One alarm run: close a stale flight, copy to D1, prune every 60th run, plan the next run. Always re-arms on an error. */
+export async function runHistoryAlarm(storage: DurableObjectStorage, sink: HistorySink, run: number): Promise<void> {
+  const sql = storage.sql;
+  try {
+    const now = Date.now();
+    closeStaleFlight(sql, now);
+    const droneId = droneIdOf(sql);
+    const failed = droneId !== null && (await flushDroneHistory(sql, droneId, sink)).failed;
+    if (run % 60 === 0) pruneDroneHistory(sql, now);
+    const delay = nextAlarmDelay(failed, droneId !== null && hasPendingHistory(sql), hasOpenFlight(sql));
+    if (delay !== null) await storage.setAlarm(Date.now() + delay);
+  } catch (e) {
+    console.error(`[History:runHistoryAlarm] alarm run failed — ${JSON.stringify({ error: e instanceof Error ? e.message : String(e) })}`);
+    await storage.setAlarm(Date.now() + RETRY_MS);
+  }
 }

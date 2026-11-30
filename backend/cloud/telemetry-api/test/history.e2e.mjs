@@ -63,11 +63,14 @@ check("a short flight is one closed flight", await until(async () => {
 // D1 outage: the POST still succeeds, and the rows arrive later
 const O = `outage-${Date.now() % 1e6}`;
 await d1("ALTER TABLE samples RENAME TO samples_off");
-const r1 = await post(tel(O), sample(0, { armed: false })), r2 = await post(tel(O), sample(1, { armed: false }));
-check("POST succeeds while D1 fails", r1.ok && r2.ok);
-check("live state still updates", (await (await get(`/v1/drones/${O}/position`)).json()).online === true);
-await new Promise((res) => setTimeout(res, 7000));
-await d1("ALTER TABLE samples_off RENAME TO samples");
+try {
+  const r1 = await post(tel(O), sample(0, { armed: false })), r2 = await post(tel(O), sample(1, { armed: false }));
+  check("POST succeeds while D1 fails", r1.ok && r2.ok);
+  check("live state still updates", (await (await get(`/v1/drones/${O}/position`)).json()).online === true);
+  await new Promise((res) => setTimeout(res, 7000));
+} finally {
+  await d1("ALTER TABLE samples_off RENAME TO samples");
+}
 check("rows arrive after D1 recovers", await until(async () =>
   (await d1(`SELECT count(*) AS n FROM samples WHERE drone_id = '${O}'`))[0].n === 2, 40000));
 

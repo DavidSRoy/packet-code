@@ -55,9 +55,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { cleanRadio } from "./history/sample.ts";
 import type { Radio } from "./history/sample.ts";
-import { FLUSH_MS, closeStaleFlight, droneIdOf, ensureDroneHistory, flushDroneHistory, hasOpenFlight,
-  pruneDroneHistory, recordSample, rememberDroneId } from "./history/drone-history.ts";
-import { RETRY_MS, d1Sink } from "./history/sink.ts";
+import { FLUSH_MS, ensureDroneHistory, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
+import { KEEP_MS, d1Sink } from "./history/sink.ts";
 
 export interface Env {
   DRONE: DurableObjectNamespace<DroneState>;
@@ -577,22 +576,8 @@ export class DroneState extends DurableObject<Env> {
     return next;
   }
 
-  /** Copies the local samples and flights to D1, then plans the next run. */
   async alarm(): Promise<void> {
-    const sql = this.ctx.storage.sql;
-    try {
-      const now = Date.now();
-      closeStaleFlight(sql, now);
-      const droneId = droneIdOf(sql);
-      const flushed = droneId ? await flushDroneHistory(sql, droneId, d1Sink(this.env.HISTORY)) : { pending: false, failed: false };
-      if (this.alarms++ % 60 === 0) pruneDroneHistory(sql, now);
-      if (flushed.failed) await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
-      else if (flushed.pending) await this.ctx.storage.setAlarm(Date.now());
-      else if (hasOpenFlight(sql)) await this.ctx.storage.setAlarm(Date.now() + FLUSH_MS);
-    } catch (e) {
-      console.error(`[DroneState:alarm] history run failed — ${JSON.stringify({ error: e instanceof Error ? e.message : String(e) })}`);
-      await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
-    }
+    await runHistoryAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), this.alarms++);
   }
 
   private recentMessages(n: number) {
@@ -667,7 +652,7 @@ export class DroneState extends DurableObject<Env> {
       `SELECT * FROM (SELECT ts AS received_at, lat, lon, alt_msl_m AS alt_msl, height_m AS height, vn_ms AS vn, ve_ms AS ve,
          hdg_deg AS hdg, mode, armed FROM samples WHERE link = 1 AND lat IS NOT NULL AND ts >= ?
          ORDER BY ts DESC LIMIT ?) ORDER BY received_at`,
-      since, limit).toArray();
+      Math.max(since, Date.now() - KEEP_MS), limit).toArray();
     return {
       drone_id: id,
       count: rows.length,

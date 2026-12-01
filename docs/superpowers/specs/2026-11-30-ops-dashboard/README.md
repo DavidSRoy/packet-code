@@ -289,6 +289,44 @@ are in the final report for his review.
   done`, `hold: accepted`. A reason follows in brackets: `goto uplace: failed
   (battery under 60%)`.
 
+#### Drone page fields
+
+The drone page has no mockup, so its field labels are listed here. Values come
+from the live state. A field the drone did not report shows `Not reported`.
+
+| Panel | Label | Value |
+|---|---|---|
+| `Position` | map key | `Position`, `Home`, `Flown path` |
+| `Position` | `Height` | `<N.N> m` |
+| `Position` | `Heading` | `<N>°` |
+| `Battery` | `Charge` | `<N>%` with the meter |
+| `Battery` | `Voltage` | `<N.N> V` |
+| `Battery` | `Current` | `<N.N> A` |
+| `Battery` | `Time left` | `<N> min` |
+| `GPS` | `Quality` | `Good`, `Poor`, `Bad` |
+| `GPS` | `Satellites` | `<N>` |
+| `GPS` | `Accuracy` | `<N.N> m` |
+| `Pilot radio` | `Link` | `Connected`, `Lost` |
+| `Pilot radio` | `Signal` | `<N> of 254`; a value of 255 means no reading and shows `Not reported` |
+| `Pilot radio` | `Kill switch` | `On`, `Off` |
+| `Pilot radio` | `Backend control` | `Allowed`, `Not allowed` |
+| `Telemetry radio` | `Ground`, `Air` | `Margin <N.N> dB`, `Noise floor <N> dBm` |
+| `Trip` | `Mode` | the mode name as sent |
+| `Trip` | `Armed` | `Yes`, `No` |
+| `Trip` | `State` | the trip state names from the fleet card |
+| `Trip` | `From`, `To` | the pad names as sent |
+| `Trip` | `Progress` | `<N>%` |
+| `Trip` | `Reason` | the reason as sent, shown only when there is one |
+| `Trip` | `Fly to point` | `Idle`, `Starting`, `Taking off`, `En route`, `Landing`, `Arrived`, `Failed`, `Stopped`; any other state as sent |
+
+- The `Telemetry radio` panel carries the flight page's line: `Ground is the
+  laptop's radio. Air is the drone's radio. A higher margin is better.`
+- The map shows the drone's position as a dot with a heading tick, home as a
+  hollow dot, and the path of the open flight, or of the last flight when
+  none is open. Its accessible name is `Position, home and flown path`. With
+  no position: `No position reported.`
+- `Recent messages` rows: time as `<hh:mm:ss> UTC`, the severity name, the text.
+
 Open wording note: the Over time panel says `Loading the samples…` and `Could
 not load the samples.` while its empty state says `No updates for this flight
 yet.` The first two are as approved and are left unchanged.

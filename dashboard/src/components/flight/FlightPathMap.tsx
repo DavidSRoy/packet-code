@@ -37,14 +37,19 @@ export function FlightPathMap(props: Props) {
 	const heading = props.live?.headingDeg ?? null;
 	const homeLat = props.home?.lat ?? null;
 	const homeLon = props.home?.lon ?? null;
+	// The scene depends on the flight data only, so a live update keeps it and the map does not re-fit.
+	const scene = useMemo(
+		() => (data === null ? null : mapScene(data.path, props.startedAt, data.route?.points ?? null)),
+		[data, props.startedAt],
+	);
 	const view = useMemo((): MapView | null => {
-		if (data === null) return null;
+		if (scene === null) return null;
 		return {
-			scene: mapScene(data.path, props.startedAt, data.route?.points ?? null),
+			scene,
 			live: liveLat === null || liveLon === null ? null : { at: [liveLat, liveLon], headingDeg: heading },
 			home: homeLat === null || homeLon === null ? null : [homeLat, homeLon],
 		};
-	}, [data, props.startedAt, liveLat, liveLon, heading, homeLat, homeLon]);
+	}, [scene, liveLat, liveLon, heading, homeLat, homeLon]);
 
 	if (props.state.status === "loading") {
 		return (

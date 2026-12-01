@@ -10,7 +10,8 @@ interface Props {
 	state: Loadable<Delivery | null>;
 }
 
-/** The flight's delivery: a link to it, its status and items, and its pads. */
+/** The flight's delivery: a link to it (with the `Deleted` tag when the order has a deletion time), its status
+ *  and items, and its pads. */
 export function DeliveryLink(props: Props) {
 	if (props.state.status === "loading") {
 		return (
@@ -38,8 +39,9 @@ export function DeliveryLink(props: Props) {
 	return (
 		<Panel label="Delivery">
 			<div className="deliv">
-				<p>
+				<p className="flex flex-wrap items-center gap-x-3 gap-y-1">
 					<Link href={`/deliveries/${encodeURIComponent(delivery.id)}`}>Delivery {delivery.id}</Link>
+					{delivery.deleted_at === null ? null : <span className="tag">Deleted</span>}
 				</p>
 				<p className="small">{items === "" ? orderStatusLabel(delivery.status) : `${orderStatusLabel(delivery.status)} · ${items}`}</p>
 				<p className="small muted">

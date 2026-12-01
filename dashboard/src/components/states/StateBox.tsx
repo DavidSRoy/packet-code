@@ -8,6 +8,9 @@ interface Props {
 	text: string;
 	/** Error only: the line under the title. Defaults to the reload line. */
 	detail?: string;
+	/** Error only: the owner retries by itself (live polling), so the box is a polite status, not an alert that
+	 *  would re-announce on every card each time the link flaps. */
+	isRetrying?: boolean;
 }
 
 /** The one box for a panel's loading, empty and error state, shown in place of its content. */
@@ -23,7 +26,7 @@ export function StateBox(props: Props) {
 	}
 	if (props.variant === "error") {
 		return (
-			<div className="state err" role="alert">
+			<div className="state err" role={props.isRetrying === true ? "status" : "alert"}>
 				<p className="small">
 					<span className="text-red">
 						<AlertIcon />

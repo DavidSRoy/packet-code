@@ -40,6 +40,32 @@ export function seriesPoints<S extends { ts: number }>(samples: readonly S[], pi
 	return points;
 }
 
+/** The smallest and largest value across several series, or null when none has a value. A loop, not a spread
+ *  into Math.min, so a long flight cannot overflow the call stack. */
+export function pointsExtent(pointSets: readonly (readonly ChartPoint[])[]): { min: number; max: number } | null {
+	let min = Infinity;
+	let max = -Infinity;
+	for (const points of pointSets) {
+		for (const point of points) {
+			if (point.v === null) continue;
+			if (point.v < min) min = point.v;
+			if (point.v > max) max = point.v;
+		}
+	}
+	return min === Infinity ? null : { min, max };
+}
+
+/** Positions (0 to 100, top down) for labels centred on `tops`, at least `minGap` apart and at least `edge`
+ *  from either end: pushed down past each other, then up from the bottom when the last one would leave the plot. */
+export function placeLabels(tops: readonly number[], minGap: number, edge: number): number[] {
+	const placed = [...tops].sort((a, b) => a - b).map((top) => Math.min(100 - edge, Math.max(edge, top)));
+	for (let i = 1; i < placed.length; i++) placed[i] = Math.max(placed[i], placed[i - 1] + minGap);
+	const last = placed.length - 1;
+	if (last >= 0) placed[last] = Math.min(placed[last], 100 - edge);
+	for (let i = last - 1; i >= 0; i--) placed[i] = Math.min(placed[i], placed[i + 1] - minGap);
+	return placed;
+}
+
 /** The time span a flight's panels share: its start to its end, or to its last sample while it is open. */
 export function flightDomain(startedAt: number, endedAt: number | null, samples: readonly { ts: number }[]): { from: number; to: number } {
 	const lastTs = samples.length > 0 ? samples[samples.length - 1].ts : startedAt;

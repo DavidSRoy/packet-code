@@ -81,6 +81,22 @@ test("live age reads in seconds while online and in minutes once offline", () =>
 	);
 });
 
+test("offline age counts in seconds, minutes, hours, then days", () => {
+	assert.deepEqual(
+		[59, 59.6, 60, 59 * 60, 60 * 60, 47 * 3600, 48 * 3600, 1440 * 60 * 3].map((s) => formatLiveAge(s, false)),
+		[
+			"Last update 59 s ago",
+			"Last update 59 s ago",
+			"Last update 1 min ago",
+			"Last update 59 min ago",
+			"Last update 1 h ago",
+			"Last update 47 h ago",
+			"Last update 2 days ago",
+			"Last update 3 days ago",
+		],
+	);
+});
+
 test("distance parts split the number from its unit", () => {
 	assert.deepEqual(
 		[formatDistanceParts(342.9), formatDistanceParts(1520), formatDistanceParts(null)],

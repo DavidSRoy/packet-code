@@ -47,11 +47,24 @@ function northArrow(): HTMLElement {
 	return box;
 }
 
-/** The points the view is fitted to: the flown path and the route, or else the live position and home. */
+/** The points the view is fitted to: the flown path, the route, the live position and home. */
 function fitPoints(view: MapView): LatLon[] {
-	const points = [...view.scene.runs.flat(), ...(view.scene.route ?? [])];
-	if (points.length > 0) return points;
-	return [view.live?.at, view.home ?? undefined].flatMap((p) => (p === undefined ? [] : [p]));
+	const extra = [view.live?.at, view.home ?? undefined].flatMap((p) => (p === undefined ? [] : [p]));
+	return [...view.scene.runs.flat(), ...(view.scene.route ?? []), ...extra];
+}
+
+/** What the last fit covered: the scene object, and whether a live position and home were known then. */
+interface Fitted {
+	scene: MapScene;
+	hasLive: boolean;
+	hasHome: boolean;
+}
+
+/** Fit once per data set: when the scene changes, or when a live position or home becomes known for the first
+ *  time. A live position that moves never re-fits, so the user's pan and zoom stay. */
+function needsFit(fitted: Fitted | null, view: MapView): boolean {
+	if (fitted === null || fitted.scene !== view.scene) return true;
+	return (view.live !== null && !fitted.hasLive) || (view.home !== null && !fitted.hasHome);
 }
 
 function draw(handle: Handle, layer: Leaflet.LayerGroup, view: MapView): void {
@@ -95,12 +108,13 @@ function draw(handle: Handle, layer: Leaflet.LayerGroup, view: MapView): void {
 }
 
 /** A Leaflet map on OpenStreetMap tiles in the returned container. Leaflet is loaded in the browser only.
- *  The view fits the flown path and route when they change, not on every live update. */
+ *  The view fits once per data set (see `needsFit`), never because the live position moved.
+ *  `view.scene` must keep its identity across live updates: the owner memoizes it on the flight data only. */
 export function useLeafletMap(view: MapView): { containerRef: RefObject<HTMLDivElement | null>; hasFailed: boolean } {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [handle, setHandle] = useState<Handle | null>(null);
 	const [hasFailed, setHasFailed] = useState(false);
-	const fittedKey = useRef<string | null>(null);
+	const fitted = useRef<Fitted | null>(null);
 
 	useEffect(() => {
 		const container = containerRef.current;
@@ -111,12 +125,14 @@ export function useLeafletMap(view: MapView): { containerRef: RefObject<HTMLDivE
 			.then((L) => {
 				if (isStopped) return;
 				map = L.map(container, { scrollWheelZoom: false });
+				// The approved attribution is the tile credit alone, without Leaflet's own prefix link.
+				map.attributionControl.setPrefix(false);
 				L.tileLayer(TILE_URL, { attribution: ATTRIBUTION, maxZoom: 19 }).addTo(map);
 				L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
 				const north = new L.Control({ position: "bottomright" });
 				north.onAdd = northArrow;
 				north.addTo(map);
-				fittedKey.current = null;
+				fitted.current = null;
 				setHandle({ L, map });
 			})
 			.catch((error: unknown) => {
@@ -135,9 +151,8 @@ export function useLeafletMap(view: MapView): { containerRef: RefObject<HTMLDivE
 	useEffect(() => {
 		if (handle === null) return;
 		const points = fitPoints(view);
-		const key = JSON.stringify(points.length > 2 ? [points.length, points[0], points[points.length - 1]] : points);
-		if (key !== fittedKey.current && points.length > 0) {
-			fittedKey.current = key;
+		if (points.length > 0 && needsFit(fitted.current, view)) {
+			fitted.current = { scene: view.scene, hasLive: view.live !== null, hasHome: view.home !== null };
 			if (points.length === 1) handle.map.setView(points[0], SINGLE_POINT_ZOOM);
 			else handle.map.fitBounds(handle.L.latLngBounds(points), { padding: [40, 40], maxZoom: 19 });
 		}

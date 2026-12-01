@@ -57,6 +57,7 @@ export function DroneCard(props: Props) {
 					variant="error"
 					text="Live data unavailable."
 					detail="The telemetry service did not respond. Trying again every second."
+					isRetrying
 				/>
 			) : (
 				<dl className={isOffline ? "fields stale" : "fields"}>

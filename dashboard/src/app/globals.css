@@ -491,9 +491,16 @@
 		column-gap: 8px;
 	}
 
+	/* The label columns share the plot's vertical margin, so a percent top lines up with the plot's own scale. */
 	.trow .ylab,
 	.trow .elab {
 		position: relative;
+		margin: 8px 0;
+	}
+
+	.lane .ylab,
+	.lane .elab {
+		margin: 0;
 	}
 
 	.trow .ylab span {
@@ -648,7 +655,15 @@
 		font-size: 13px;
 		line-height: 16px;
 		white-space: nowrap;
-		overflow: visible;
+		overflow: hidden;
+	}
+
+	/* A label never runs into the next segment: it is clipped with an ellipsis. */
+	.seg-label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		padding-right: 4px;
 	}
 
 	.seg.nodata {

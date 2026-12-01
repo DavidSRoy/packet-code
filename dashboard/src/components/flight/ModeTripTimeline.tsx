@@ -32,6 +32,7 @@ interface LaneBar {
 
 // Rough label widths, so a segment shows its label only where the label fits:
 // at desktop width the plot is about 1000 px wide, at phone width about 240 px.
+// Between those widths the estimate can be off, so a label is also clipped to its segment with an ellipsis.
 const DESKTOP_PLOT_PX = 1000;
 const PHONE_PLOT_PX = 240;
 
@@ -53,7 +54,7 @@ function laneBars(bars: readonly LaneBar[]) {
 				style={{ left: `calc(${bar.left}% + 1px)`, width: `calc(${bar.width}% - 2px)` }}
 				title={bar.label}
 			>
-				{isShown ? bar.label : null}
+				{isShown ? <span className="seg-label">{bar.label}</span> : null}
 			</div>
 		);
 	});

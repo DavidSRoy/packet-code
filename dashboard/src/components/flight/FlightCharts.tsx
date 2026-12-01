@@ -6,7 +6,7 @@ import type { ChartSeries } from "@/components/chart/TimeSeriesChart";
 import { TimeAxis } from "@/components/flight/TimeAxis";
 import { Panel } from "@/components/shell/Panel";
 import { StateBox } from "@/components/states/StateBox";
-import { flightDomain, niceTicks, seriesPoints } from "@/lib/chart";
+import { flightDomain, niceTicks, pointsExtent, seriesPoints } from "@/lib/chart";
 import type { Gap } from "@/lib/gaps";
 import type { Loadable } from "@/lib/loadable";
 import type { FlightSample } from "@/server/queries/flights";
@@ -36,22 +36,16 @@ function speed(s: FlightSample): number | null {
 	return s.vn_ms === null || s.ve_ms === null ? null : Math.hypot(s.vn_ms, s.ve_ms);
 }
 
-function ticksFor(series: readonly ChartSeries[], range: YRange): number[] {
-	const values = series.flatMap((s) => s.points.flatMap((p) => (p.v === null ? [] : [p.v])));
-	const min = Math.min(...values);
-	const max = Math.max(...values);
-	if (range === "battery") return niceTicks(Math.min(90, min), 100);
-	if (range === "from-zero") return niceTicks(Math.min(0, min), Math.max(0, max));
-	return niceTicks(min, max);
-}
-
-function hasValues(series: readonly ChartSeries[]): boolean {
-	return series.some((s) => s.points.some((p) => p.v !== null));
+function ticksFor(extent: { min: number; max: number }, range: YRange): number[] {
+	if (range === "battery") return niceTicks(Math.min(90, extent.min), 100);
+	if (range === "from-zero") return niceTicks(Math.min(0, extent.min), Math.max(0, extent.max));
+	return niceTicks(extent.min, extent.max);
 }
 
 /** A plot, or null when none of its series has a value: a chart with nothing to draw is left out. */
 function plot(heading: PlotSpec["heading"], ariaLabel: string, series: ChartSeries[], range: YRange): PlotSpec | null {
-	return hasValues(series) ? { heading, ariaLabel, series, yTicks: ticksFor(series, range) } : null;
+	const extent = pointsExtent(series.map((s) => s.points));
+	return extent === null ? null : { heading, ariaLabel, series, yTicks: ticksFor(extent, range) };
 }
 
 function single(samples: readonly FlightSample[], name: string, unit: string, decimals: number, pick: (s: FlightSample) => number | null): ChartSeries {
@@ -109,7 +103,9 @@ function buildPlots(samples: readonly FlightSample[]) {
 export function FlightCharts(props: Props) {
 	const [cursorT, setCursorT] = useState<number | null>(null);
 	const data = props.state.status === "ready" ? props.state.data : null;
+	// Built once per data set, so a crosshair move re-renders the charts without redrawing their lines.
 	const plots = useMemo(() => (data === null ? null : buildPlots(data.samples)), [data]);
+	const domain = useMemo(() => (data === null ? null : flightDomain(data.startedAt, data.endedAt, data.samples)), [data]);
 
 	if (props.state.status === "loading") {
 		return (
@@ -118,7 +114,7 @@ export function FlightCharts(props: Props) {
 			</Panel>
 		);
 	}
-	if (data === null || plots === null) {
+	if (data === null || plots === null || domain === null) {
 		return (
 			<Panel label="Over time">
 				<StateBox variant="error" text="Could not load the samples." />
@@ -133,7 +129,6 @@ export function FlightCharts(props: Props) {
 		);
 	}
 
-	const domain = flightDomain(data.startedAt, data.endedAt, data.samples);
 	const chart = (spec: PlotSpec) => (
 		<TimeSeriesChart
 			heading={spec.heading}

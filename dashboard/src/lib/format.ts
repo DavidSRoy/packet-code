@@ -71,9 +71,12 @@ export function formatDecimal(value: number, maxDecimals: number): string {
 	return `${Object.is(rounded, -0) ? 0 : rounded}`;
 }
 
-/** The age line under the live status: seconds while online, minutes once offline for a minute or more. */
+/** The age line under the live status: seconds while online; once offline, seconds under a minute, minutes under
+ *  an hour, hours under two days, then days. Each unit counts whole units passed. */
 export function formatLiveAge(ageS: number, isOnline: boolean): string {
 	if (isOnline) return `Updated ${ageS < 10 ? formatDecimal(ageS, 1) : Math.round(ageS)} s ago`;
-	if (ageS < 60) return `Last update ${Math.round(ageS)} s ago`;
-	return `Last update ${Math.floor(ageS / 60)} min ago`;
+	if (ageS < 60) return `Last update ${Math.floor(ageS)} s ago`;
+	if (ageS < 3600) return `Last update ${Math.floor(ageS / 60)} min ago`;
+	if (ageS < 48 * 3600) return `Last update ${Math.floor(ageS / 3600)} h ago`;
+	return `Last update ${Math.floor(ageS / 86400)} days ago`;
 }

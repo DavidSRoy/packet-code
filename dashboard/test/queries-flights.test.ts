@@ -18,11 +18,17 @@ const NONE: FlightFilter = { droneId: null, from: null, to: null, before: null }
 
 test("drones with their open and last flight", async () => {
 	assert.deepEqual(await listDrones(db), [
-		{ id: "alpha", first_seen_at: 1000, open_flight_id: "flt_3", last_flight_at: 300000 },
-		{ id: "bravo", first_seen_at: 2000, open_flight_id: null, last_flight_at: 200000 },
+		{ id: "alpha", first_seen_at: 1000, open_flight_id: "flt_3", open_flight_started_at: 300000, last_flight_at: 300000 },
+		{ id: "bravo", first_seen_at: 2000, open_flight_id: null, open_flight_started_at: null, last_flight_at: 200000 },
 	]);
 	assert.equal(await getDrone(db, "nope"), null);
-	assert.deepEqual(await getDrone(db, "bravo"), { id: "bravo", first_seen_at: 2000, open_flight_id: null, last_flight_at: 200000 });
+	assert.deepEqual(await getDrone(db, "bravo"), {
+		id: "bravo",
+		first_seen_at: 2000,
+		open_flight_id: null,
+		open_flight_started_at: null,
+		last_flight_at: 200000,
+	});
 });
 
 test("an empty database gives empty results, not errors", async () => {

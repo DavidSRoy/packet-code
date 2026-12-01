@@ -2,6 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { PathMap } from "@/components/flight/PathMap";
 import type { MapView } from "@/components/flight/useLeafletMap";
 import { Panel } from "@/components/shell/Panel";
@@ -17,6 +18,10 @@ export interface FlightPathData {
 	route: { orderId: string; points: readonly (readonly number[])[] } | null;
 }
 
+/** `flight`: the flight page's `Flown path` panel, with start, last position and gap labels.
+ *  `drone`: the drone page's `Position` panel: live position, home and the flown path, unlabelled. */
+export type MapVariant = "flight" | "drone";
+
 interface Props {
 	state: Loadable<FlightPathData>;
 	/** The flight's start, for the time labels. */
@@ -26,11 +31,24 @@ interface Props {
 	/** The drone's live position, when the page shows it. */
 	live?: { lat: number; lon: number; headingDeg: number | null } | null;
 	home?: { lat: number; lon: number } | null;
+	variant?: MapVariant;
+	/** Shown at the right of the panel label. */
+	aside?: ReactNode;
+	/** Shown under the map and its key. */
+	children?: ReactNode;
+}
+
+const PANEL_LABELS: Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position" };
+
+function emptyText(variant: MapVariant, isInFlight: boolean): string {
+	if (variant === "drone") return "No position reported.";
+	return isInFlight ? "No positions recorded for this flight yet." : "No position was recorded for this flight.";
 }
 
 /** The flown path on an OpenStreetMap map: gaps in position dotted, start and last position marked,
  *  the filed route as a wide red wash, with a scale and north. Fits its view to what it is given. */
 export function FlightPathMap(props: Props) {
+	const variant = props.variant ?? "flight";
 	const data = props.state.status === "ready" ? props.state.data : null;
 	const liveLat = props.live?.lat ?? null;
 	const liveLon = props.live?.lon ?? null;
@@ -46,38 +64,41 @@ export function FlightPathMap(props: Props) {
 		if (scene === null) return null;
 		return {
 			scene,
+			hasLabels: variant === "flight",
 			live: liveLat === null || liveLon === null ? null : { at: [liveLat, liveLon], headingDeg: heading },
 			home: homeLat === null || homeLon === null ? null : [homeLat, homeLon],
 		};
-	}, [scene, liveLat, liveLon, heading, homeLat, homeLon]);
+	}, [scene, variant, liveLat, liveLon, heading, homeLat, homeLon]);
+	const label = PANEL_LABELS[variant];
 
 	if (props.state.status === "loading") {
 		return (
-			<Panel label="Flown path">
+			<Panel label={label} aside={props.aside}>
 				<StateBox variant="loading" text="Loading the path…" />
+				{props.children}
 			</Panel>
 		);
 	}
 	if (view === null) {
 		return (
-			<Panel label="Flown path">
+			<Panel label={label} aside={props.aside}>
 				<StateBox variant="error" text="Could not load the flight path." />
+				{props.children}
 			</Panel>
 		);
 	}
 	if (view.scene.runs.length === 0 && view.live === null) {
 		return (
-			<Panel label="Flown path">
-				<StateBox
-					variant="empty"
-					text={props.isInFlight ? "No positions recorded for this flight yet." : "No position was recorded for this flight."}
-				/>
+			<Panel label={label} aside={props.aside}>
+				<StateBox variant="empty" text={emptyText(variant, props.isInFlight)} />
+				{props.children}
 			</Panel>
 		);
 	}
 	return (
-		<Panel label="Flown path">
-			<PathMap view={view} routeOrderId={data?.route?.orderId ?? null} />
+		<Panel label={label} aside={props.aside}>
+			<PathMap view={view} variant={variant} routeOrderId={data?.route?.orderId ?? null} />
+			{props.children}
 		</Panel>
 	);
 }

@@ -456,6 +456,21 @@
 		border-top: 8px solid rgb(180 67 47 / 0.25);
 	}
 
+	/* Live position and home: the map's dots, drawn as dots in the key. */
+	.key i.live,
+	.key i.home {
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		border: 2px solid var(--color-ink);
+		background: var(--color-white);
+	}
+
+	.key i.live {
+		border-color: var(--color-red);
+		background: var(--color-red);
+	}
+
 	.key i.gapline {
 		border-top: 2px dotted var(--color-ink);
 	}
@@ -736,6 +751,68 @@
 	.msgs .t {
 		font-variant-numeric: tabular-nums;
 		color: var(--color-ink-2);
+	}
+
+	/* Recent messages carry a clock time, `hh:mm:ss UTC`. */
+	.msgs.is-clock li {
+		grid-template-columns: 104px 112px minmax(0, 1fr);
+	}
+
+	@media (max-width: 480px) {
+		.msgs.is-clock li {
+			grid-template-columns: 104px minmax(0, 1fr);
+		}
+
+		.msgs.is-clock li > :last-child {
+			grid-column: 1 / -1;
+		}
+	}
+
+	/* Drone page: the map and its fields beside battery and GPS, the other panels under them, messages last. */
+	.drone-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 32px 24px;
+	}
+
+	/* Below the wide layout its panels are grid items like the others. */
+	.drone-side {
+		display: contents;
+	}
+
+	@media (min-width: 720px) {
+		.drone-grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+
+		.drone-position,
+		.drone-messages {
+			grid-column: 1 / -1;
+		}
+	}
+
+	@media (min-width: 1080px) {
+		.drone-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+
+		.drone-position {
+			grid-column: span 2;
+		}
+
+		.drone-side {
+			display: flex;
+			flex-direction: column;
+			gap: 32px;
+		}
+	}
+
+	/* Beside the page title the live status reads on one line: dot, word, then the age. */
+	.page-head .live {
+		flex-direction: row;
+		align-items: baseline;
+		gap: 12px;
+		text-align: left;
 	}
 
 	/* Tables: caps column labels over hairline rows, in the message list's type. */

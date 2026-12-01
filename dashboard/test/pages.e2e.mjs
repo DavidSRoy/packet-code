@@ -41,4 +41,16 @@ check("a route handler is checked too", deniedRoute.status === 403 && deniedRout
 const spoof = await fetch(BASE + "/api/live/mock-v0", { headers: { "x-spike-deny": "1" } });
 check("no header switches the check", spoof.status === 200);
 
+const fleet = await page("/");
+check("the fleet page is 200 and lists mock-v0", fleet.status === 200 && fleet.text.includes("mock-v0"));
+check("the fleet page carries its approved strings", fleet.text.includes("<title>Fleet</title>") && fleet.text.includes("Open flight"));
+const drone = await page("/drones/mock-v0");
+check("the drone page is 200 and names mock-v0", drone.status === 200 && drone.text.includes("mock-v0"));
+check("the drone page has its panels", drone.text.includes("Position") && drone.text.includes("Recent messages"));
+const unknown = await page("/drones/no-such-drone");
+check("an unknown drone is 404", unknown.status === 404);
+check("the 404 says the drone was not found", unknown.text.includes("Drone not found"));
+const malformed = await page("/drones/NOT_AN_ID");
+check("a malformed drone id is 404", malformed.status === 404 && malformed.text.includes("Drone not found"));
+
 process.exit(failed);

@@ -78,8 +78,8 @@ export function DroneCard(props: Props) {
 				{props.drone.open_flight_id !== null ? (
 					<>
 						<Link href={`/flights/${encodeURIComponent(props.drone.open_flight_id)}`}>{props.drone.open_flight_id}</Link>
-						{props.drone.last_flight_at === null ? null : (
-							<span className="cap num">Started {formatClockUtc(props.drone.last_flight_at)} UTC</span>
+						{props.drone.open_flight_started_at === null ? null : (
+							<span className="cap num">Started {formatClockUtc(props.drone.open_flight_started_at)} UTC</span>
 						)}
 					</>
 				) : (

@@ -61,7 +61,22 @@ export function gpsQualityLabel(value: string | null): string | null {
 	return quality === null ? null : GPS_LABELS[quality];
 }
 
-export type FlightPhase = "in_flight" | "finished" | "end_not_observed";
+const FLYTO_STATES: Readonly<Record<string, string>> = {
+	idle: "Idle",
+	starting: "Starting",
+	taking_off: "Taking off",
+	enroute: "En route",
+	landing: "Landing",
+	arrived: "Arrived",
+	failed: "Failed",
+	stopped: "Stopped",
+};
+
+export function flytoStateLabel(state: string): string {
+	return FLYTO_STATES[state] ?? state;
+}
+
+export type FlightPhase ="in_flight" | "finished" | "end_not_observed";
 
 export function flightPhase(flight: { ended_at: number | null; end_observed: number | null }): FlightPhase {
 	if (flight.ended_at === null) return "in_flight";

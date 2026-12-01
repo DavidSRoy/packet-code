@@ -7,6 +7,8 @@ import type { LatLon, MapScene } from "@/lib/map-scene";
 
 export interface MapView {
 	scene: MapScene;
+	/** Start, last position and gap labels are drawn (the flight page); the drone page draws the path alone. */
+	hasLabels: boolean;
 	/** The drone's live position and heading in degrees from north, when shown. */
 	live: { at: LatLon; headingDeg: number | null } | null;
 	home: LatLon | null;
@@ -79,6 +81,7 @@ function draw(handle: Handle, layer: Leaflet.LayerGroup, view: MapView): void {
 	}
 	for (const gap of scene.gaps) {
 		L.polyline([gap.from, gap.to], { className: "map-gapline", weight: 2.5, dashArray: "1 7", lineCap: "round", interactive: false }).addTo(layer);
+		if (!view.hasLabels) continue;
 		const middle: LatLon = [(gap.from[0] + gap.to[0]) / 2, (gap.from[1] + gap.to[1]) / 2];
 		L.tooltip({ permanent: true, direction: "right", offset: [10, 0], className: "map-label is-quiet" })
 			.setLatLng(middle)
@@ -86,12 +89,12 @@ function draw(handle: Handle, layer: Leaflet.LayerGroup, view: MapView): void {
 			.addTo(layer);
 	}
 	if (view.home !== null) L.circleMarker(view.home, { className: "map-home", radius: 5, weight: 2, interactive: false }).addTo(layer);
-	if (scene.start !== null) {
+	if (view.hasLabels && scene.start !== null) {
 		L.circleMarker(scene.start.at, { className: "map-start", radius: 7, weight: 2.5 })
 			.bindTooltip(label(scene.start.label), { permanent: true, direction: "right", offset: [10, 0], className: "map-label" })
 			.addTo(layer);
 	}
-	if (scene.last !== null) {
+	if (view.hasLabels && scene.last !== null) {
 		L.circleMarker(scene.last.at, { className: "map-last", radius: 7, weight: 2 })
 			.bindTooltip(label(scene.last.label), { permanent: true, direction: "right", offset: [10, 0], className: "map-label" })
 			.addTo(layer);

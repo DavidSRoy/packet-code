@@ -144,9 +144,11 @@ calls another Durable Object.
   both older than 24 h and already copied.
 - **Unapplied migration.** If the D1 schema is missing, the copy fails and
   retries; the POST is unaffected.
-- **History never breaks the POST.** A failure in history code during the
+- **History never breaks the POST.** A failure in a history helper during the
   POST is logged and skipped. The reply with its command, the live state and
-  the stream go out as usual. (Added after the final review.)
+  the stream go out as usual. (Added after the final review. One line is not
+  covered yet: the messages cleanup in `ingest`, listed in the plan's
+  follow-ups.)
 
 ### 2. Flights
 

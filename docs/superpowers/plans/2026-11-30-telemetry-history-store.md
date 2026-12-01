@@ -683,6 +683,7 @@ The whole-branch review changed three things this plan specified. The spec carri
 
 - **Task 4, flight `command_id`.** It is now the first command id seen while its trip or fly-to is in an active state, not the first non-null id. The real laptop keeps a finished trip's id until the next command; the mock clears it, which hid this.
 - **Task 5, the POST path.** History work during the POST is contained: a failure is logged and skipped, and the reply, the live state and the stream go out as usual.
-- **Tasks 5 and 8, the alarm.** When unforwarded command steps remain and the forward stage did not fail, the next alarm is at once, even if a D1 stage failed. The next-alarm rule moved to its own module.
+- **Tasks 5 and 8, the alarm.** When unforwarded command steps remain and the forward stage did not fail, the next alarm is at once, even if a D1 stage failed. The next-alarm rule moved to `sink.ts`, where the drone and order alarms share it.
+- **Tasks 1 and 10, the database id.** The `packet-history` database was created on 2026-11-30 and its id is in `wrangler.jsonc`. The placeholder id in Task 1 Step 4 and the draft condition in Task 10 Step 7 describe what came before.
 
-Follow-ups that were not built: a command step forwarded before dispatch links the command is dropped; tests for the 24 h prune, the stale-flight close through the alarm, command expiry and the failed-trip reason; type-checking the unit tests (needs Node types).
+Follow-ups that were not built: a command step forwarded before dispatch links the command is dropped; the messages cleanup in `ingest` relies on a history column and is not contained like the history helpers; a flight close that throws is not isolated in the alarm; tests for the 24 h prune, the stale-flight close through the alarm, command expiry and the failed-trip reason; type-checking the unit tests (needs Node types).

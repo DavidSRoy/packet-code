@@ -340,7 +340,7 @@ The account must be on the **Workers Paid** plan. The free plan allows 100,000 r
 
 Set it up one time:
 
-1. The D1 database `packet-history` exists. Its `database_id` is in `wrangler.jsonc`, under `d1_databases`. It has no tables yet.
+1. The D1 database `packet-history` exists. Its `database_id` is in `wrangler.jsonc`, under `d1_databases`. It has no tables until step 3 applies the migrations.
 2. To deploy to a different account, create a database there with `npx wrangler d1 create packet-history` and put the `database_id` it prints in `wrangler.jsonc`.
 3. Apply the migrations: `npx wrangler d1 migrations apply packet-history --remote`. Do this before you deploy the Worker that writes to it.
 4. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **GitHub**. Authorize the Cloudflare GitHub app for this repository. The repo owner, or a repo admin, must approve this.

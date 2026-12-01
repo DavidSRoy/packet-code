@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight flt_1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Barlow+Condensed:wght@600&family=Libre+Franklin:wght@400;600&display=swap">
+<style>
+:root{
+  --white:#ffffff; --ink:#111111; --red:#b4432f; --mustard:#d3a13f;
+  --ink-2:#555555; --rule:#e4e4e1; --tint:#f5f5f3; --tint-2:#ececea;
+  --display:'Libre Franklin',system-ui,sans-serif;
+  --body:'Atkinson Hyperlegible Next',system-ui,sans-serif;
+  --label:'Barlow Condensed','Arial Narrow',sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,monospace;
+  --margin:clamp(20px,4vw,48px);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--white);color:var(--ink);font-family:var(--body);font-size:17px;line-height:24px}
+a{color:var(--ink);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+h1{font-family:var(--display);font-weight:600;font-size:30px;line-height:33px;margin:0}
+h2{font-family:var(--display);font-weight:600;font-size:20px;line-height:26px;margin:0}
+p{margin:0}
+.lbl{font-family:var(--label);font-weight:600;font-size:13px;line-height:16px;letter-spacing:.1em;text-transform:uppercase}
+.cap{font-size:13px;line-height:18px;color:var(--ink-2)}
+.small{font-size:15px;line-height:20px}
+.num{font-variant-numeric:tabular-nums}
+.pad{padding-left:var(--margin);padding-right:var(--margin)}
+.band{height:8px;background:var(--ink)}
+nav{display:flex;align-items:center;gap:24px;height:56px;max-width:1344px;margin:0 auto}
+nav .home{font-family:var(--display);font-weight:600;font-size:20px;text-decoration:none;margin-right:auto}
+.navlink{white-space:nowrap;font-family:var(--display);font-weight:600;font-size:15px;text-decoration:none;padding:12px 0}
+.navlink[aria-current="page"]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+main{max-width:calc(1344px + 2 * var(--margin));margin:0 auto;padding-top:24px;padding-bottom:64px}
+.tag{display:inline-block;background:var(--mustard);color:var(--ink);font-family:var(--label);font-weight:600;font-size:13px;line-height:16px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border-radius:2px;white-space:nowrap}
+.panel{border-top:1.5px solid var(--ink);padding-top:12px;min-width:0}
+.panel>.lbl{display:block;margin-bottom:12px}
+.muted{color:var(--ink-2)}
+.state{display:flex;flex-direction:column;gap:8px;padding:16px;background:var(--tint);border-radius:4px}
+.state.err{background:#fbefec}
+.state b{font-weight:700}
+.icon{width:16px;height:16px;flex:none;vertical-align:-3px}
+.sk{background:var(--tint-2);border-radius:4px;animation:none}
+.sk.line{height:12px}
+/* Mockup annotations. Not product copy. */
+.note{font-family:var(--mono);font-size:12px;line-height:18px;color:#5a4a1f;border:1px dashed #b8923d;background:#fbf6ea;padding:8px 12px;border-radius:4px}
+.variant{margin-top:72px;padding-top:24px;border-top:1px dashed #b8923d}
+.variant>.note{margin-bottom:24px}
+.stack{display:flex;flex-direction:column}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+dl{margin:0}
+dd{margin:0}
+
+.crumb{margin-bottom:8px}
+.crumb a{text-decoration:none}
+.crumb a:hover{text-decoration:underline}
+.title{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.meta{margin-top:8px}
+.top{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:32px;margin-top:32px}
+.side{display:flex;flex-direction:column;gap:32px;min-width:0}
+@media (max-width:900px){.top{grid-template-columns:minmax(0,1fr)}}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:480px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sum dt{margin-bottom:2px}
+.sum dd{font-size:20px;line-height:26px;font-weight:700}
+.sum dd .u{font-weight:400;font-size:15px;color:var(--ink-2)}
+.sum dd.na{font-weight:400;color:var(--ink-2)}
+.map{position:relative;background:var(--tint);border-radius:4px;overflow:hidden}
+.map svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px}
+.key{display:inline-flex;align-items:center;gap:8px;font-size:15px;line-height:20px}
+.key i{display:inline-block;width:20px;height:0;border-top:2px solid var(--ink)}
+.key i.route{border-top:8px solid rgba(180,67,47,.25)}
+.key i.gapline{border-top:2px dotted var(--ink)}
+.key i.swatch{width:16px;height:16px;border:0;border-radius:2px}
+.key i.radio{background:#dcdcd8}
+.key i.net{background:repeating-linear-gradient(135deg,#c9c9c5 0 2px,transparent 2px 6px),var(--white);outline:1px solid var(--rule)}
+.key i.l-ground{border-top-color:var(--red)}
+.key i.l-air{border-top-color:var(--mustard)}
+.deliv{display:flex;flex-direction:column;gap:4px}
+.deliv a{font-weight:700}
+.sect{margin-top:48px}
+.sect-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;margin-bottom:16px}
+/* Time-aligned rows: a 56px y-label column, the plot, a 64px end-label column. */
+.trow{display:grid;grid-template-columns:56px minmax(0,1fr) 64px;column-gap:8px}
+.trow .ylab{position:relative}
+.trow .ylab span{position:absolute;right:0;transform:translateY(-50%);font-size:13px;line-height:16px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trow .elab{position:relative}
+.trow .elab span{position:absolute;left:0;transform:translateY(-50%);font-size:13px;line-height:16px;white-space:nowrap}
+.plot{position:relative;height:120px;margin:8px 0}
+.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.gap{position:absolute;top:0;bottom:0;min-width:3px}
+.gap.radio{background:#dcdcd8}
+.gap.net{background:repeating-linear-gradient(135deg,#c9c9c5 0 2px,transparent 2px 6px)}
+.xaxis{position:relative;height:20px}
+.xaxis span{position:absolute;transform:translateX(-50%);font-size:13px;line-height:20px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.chart{margin-top:24px}
+.chart h3{margin:0 0 8px;font-family:var(--body);font-size:15px;line-height:20px;font-weight:700}
+.chart h3 .u{font-weight:400;color:var(--ink-2)}
+.chart .sub{margin:16px 0 4px}
+.lanes{display:flex;flex-direction:column;gap:6px}
+.lane .plot{height:28px;margin:0}
+.lane .ylab span{top:50%;font-family:var(--label);font-weight:600;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+.seg{position:absolute;top:0;bottom:0;background:var(--tint-2);border-radius:2px;display:flex;align-items:center;padding-left:6px;font-size:13px;line-height:16px;white-space:nowrap;overflow:visible}
+.seg.nodata{background:repeating-linear-gradient(45deg,#d6d6d2 0 2px,transparent 2px 6px)}
+.seg.radio{background:#dcdcd8}
+.seg.net{background:repeating-linear-gradient(135deg,#c9c9c5 0 2px,transparent 2px 6px),var(--white);box-shadow:inset 0 0 0 1px var(--rule)}
+.pin{position:absolute;top:4px;bottom:4px;width:2px;background:var(--ink);transform:translateX(-1px)}
+.pin.crit{background:var(--red)}
+.changes{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 24px}
+.changes li{display:flex;gap:12px;font-size:15px;line-height:20px}
+.changes .t{font-variant-numeric:tabular-nums;color:var(--ink-2);min-width:36px}
+.msgs{list-style:none;margin:0;padding:0}
+.msgs li{display:grid;grid-template-columns:48px 112px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:15px;line-height:20px;align-items:baseline}
+.msgs .t{font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.sev{display:inline-flex;align-items:center;gap:6px}
+.sev.crit .icon{color:var(--red)}
+.sev.warn .icon{color:#9a6f14}
+.tip{position:absolute;background:var(--ink);color:var(--white);border-radius:4px;padding:8px 10px;font-size:13px;line-height:18px;white-space:nowrap;pointer-events:none}
+.tip b{font-weight:700}
+.cross{position:absolute;top:0;bottom:0;width:1px;background:var(--ink)}
+.pstates{display:grid;grid-template-columns:120px repeat(3,minmax(0,1fr));gap:12px 16px;align-items:start}
+.pstates>.lbl{padding-top:16px}
+@media (max-width:760px){.pstates{grid-template-columns:minmax(0,1fr)}.pstates>.lbl{padding-top:16px;border-top:1.5px solid var(--ink)}.pstates>.hdr{display:none}}
+.why{margin-top:12px;max-width:62ch}
+@media (max-width:600px){
+  .trow{grid-template-columns:40px minmax(0,1fr) 52px;column-gap:6px}
+  .xaxis .minor{display:none}
+  .seg.narrow{font-size:0;padding:0}
+  .map svg{height:300px}
+}
+</style>
+</head>
+<body>
+<div class="band"></div>
+<div class="pad"><nav aria-label="Main"><a class="home" href="#">Packet</a><a class="navlink" href="#">Fleet</a><a class="navlink" href="#" aria-current="page">Flights</a><a class="navlink" href="#">Deliveries</a><a class="navlink" href="#">Log</a></nav></div>
+<main class="pad">
+
+<p class="note" style="margin-bottom:24px">Mockup of /flights/flt_1. Summary, times, messages and the delivery link are the seed's values. The chart lines are illustrative: the seed has five samples, so the drawing fills the rest with plausible values. The seed's gaps are exact: radio gap 0:02 to 0:03, internet gap 0:03 to 0:10.</p>
+<p class="crumb small"><a href="#">Flights</a> <span class="muted">/</span> flt_1</p>
+<div class="title"><h1>Flight flt_1</h1><span class="tag">Finished</span></div>
+<p class="meta small muted num">Drone <a href='#'>alpha</a> · Started 00:00:10 UTC, 1 Jan 1970 · Ended 00:01:30 UTC</p>
+<div class="top">
+  <section class="panel" aria-label="Flown path"><span class="lbl">Flown path</span>
+    <div class="map"><svg viewBox="0 0 600 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Flown path and filed route, schematic">
+<defs><pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#e6e6e2" stroke-width="1"/></pattern></defs>
+<rect width="600" height="300" fill="url(#g)"/>
+<line x1="300" y1="260" x2="300" y2="38" stroke="rgba(180,67,47,.25)" stroke-width="14" stroke-linecap="round"/>
+<line x1="300" y1="260" x2="300" y2="149" stroke="#111" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="300" y1="149" x2="300" y2="38" stroke="#111" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round"/>
+<circle cx="300" cy="260" r="7" fill="#fff" stroke="#111" stroke-width="2.5"/>
+<rect x="293" y="31" width="14" height="14" fill="#111" stroke="#fff" stroke-width="2"/>
+<text x="318" y="265" font-family="Atkinson Hyperlegible Next, sans-serif" font-size="15" fill="#111">Start 0:00</text>
+<text x="318" y="43" font-family="Atkinson Hyperlegible Next, sans-serif" font-size="15" fill="#111">Last position 0:10</text>
+<text x="318" y="98" font-family="Atkinson Hyperlegible Next, sans-serif" font-size="13" fill="#555">No position, 0:01 to 0:10</text>
+<g font-family="Barlow Condensed, sans-serif" font-weight="600" font-size="13" letter-spacing="1.3" fill="#111">
+<line x1="140" y1="276" x2="240" y2="276" stroke="#111" stroke-width="1.5"/><line x1="140" y1="270" x2="140" y2="282" stroke="#111" stroke-width="1.5"/><line x1="240" y1="270" x2="240" y2="282" stroke="#111" stroke-width="1.5"/>
+<text x="248" y="281">10 M</text>
+<text x="450" y="252" text-anchor="middle">N</text><path d="M450 260v24M444 266l6-6 6 6" fill="none" stroke="#111" stroke-width="1.5"/>
+</g>
+</svg></div>
+    <div class="legend"><span class="key"><i></i>Flown path</span><span class="key"><i class="gapline"></i>No position</span><span class="key"><i class="route"></i>Filed route, ord_1</span></div>
+    <p class="note" style="margin-top:12px">Schematic stand-in. The built page draws this on the Leaflet map with OpenStreetMap tiles and their attribution.</p>
+  </section>
+  <div class="side">
+    <section class="panel" aria-label="Summary"><span class="lbl">Summary</span><dl class="sum"><div><dt class="lbl muted">Duration</dt><dd class="num">1 min 20 s</dd></div><div><dt class="lbl muted">Max height</dt><dd class="num">10 <span class=u>m</span></dd></div><div><dt class="lbl muted">Distance</dt><dd class="num">342.9 <span class=u>m</span></dd></div><div><dt class="lbl muted">Battery</dt><dd class="num">95 → 93 <span class=u>%</span></dd></div><div><dt class="lbl muted">Battery used</dt><dd class="num">40 <span class=u>mAh</span></dd></div><div><dt class="lbl muted">Samples</dt><dd class="num">81</dd></div><div><dt class="lbl muted">Max speed</dt><dd class="na">—</dd></div><div><dt class="lbl muted">Lowest voltage</dt><dd class="na">—</dd></div><div><dt class="lbl muted">Worst GPS</dt><dd class="na">—</dd></div></dl></section>
+    <section class="panel" aria-label="Delivery"><span class="lbl">Delivery</span><div class="deliv"><p><a href="#">Delivery ord_1</a></p><p class="small">Delivered · 2 × Bowl</p><p class="small muted">qfc → uplace</p></div></section>
+  </div>
+</div>
+
+<section class="sect panel" aria-label="Mode and trip">
+  <div class="sect-head"><span class="lbl">Mode and trip</span><span class="cap">Time since the flight started</span></div>
+  <div class="lanes"><div class="trow lane"><div class="ylab"><span>Mode</span></div><div class="plot"><div class="seg  narrow"style="left:calc(0.0000% + 1px);width:calc(2.5000% - 2px)" title="GUIDED"></div><div class="seg nodata narrow"style="left:calc(2.5000% + 1px);width:calc(10.0000% - 2px)" title="No data">No data</div><div class="seg "style="left:calc(12.5000% + 1px);width:calc(87.5000% - 2px)" title="LAND">LAND</div></div><div></div></div><div class="trow lane"><div class="ylab"><span>Trip</span></div><div class="plot"><div class="seg  narrow"style="left:calc(0.0000% + 1px);width:calc(1.2500% - 2px)" title="Uploading route"></div><div class="seg  narrow"style="left:calc(1.2500% + 1px);width:calc(1.2500% - 2px)" title="En route"></div><div class="seg nodata narrow"style="left:calc(2.5000% + 1px);width:calc(10.0000% - 2px)" title="No data">No data</div><div class="seg "style="left:calc(12.5000% + 1px);width:calc(87.5000% - 2px)" title="Landing">Landing</div></div><div></div></div><div class="trow lane"><div class="ylab"><span>Gaps</span></div><div class="plot"><div class="seg radio narrow"style="left:calc(2.5000% + 1px);width:calc(1.2500% - 2px)" title="Radio gap"></div><div class="seg net narrow"style="left:calc(3.7500% + 1px);width:calc(8.7500% - 2px)" title="Internet gap">Internet gap</div></div><div></div></div><div class="trow lane"><div class="ylab"><span>Msgs</span></div><div class="plot"><div class="pin" style="left:0.6250%" title="0:00 Fence enabled"></div><div class="pin crit" style="left:6.2500%" title="0:05 GPS glitch"></div></div><div></div></div></div><div class="trow"><div></div><div class="xaxis" aria-hidden="true"><span style="left:0.0000%">0:00</span><span class=minor style="left:12.5000%">0:10</span><span style="left:25.0000%">0:20</span><span class=minor style="left:37.5000%">0:30</span><span style="left:50.0000%">0:40</span><span class=minor style="left:62.5000%">0:50</span><span style="left:75.0000%">1:00</span><span class=minor style="left:87.5000%">1:10</span><span style="left:100.0000%">1:20</span></div><div></div></div><div class="legend"><span class="key"><i class="swatch radio"></i>Radio gap: the laptop had no link to the drone.</span><span class="key"><i class="swatch net"></i>Internet gap: no updates reached the server.</span></div><ul class="changes" aria-label="Changes during the flight"><li><span class="t">0:00</span><span>Mode GUIDED. Trip: Uploading route.</span></li><li><span class="t">0:00</span><span>Message: Fence enabled.</span></li><li><span class="t">0:01</span><span>Trip: En route.</span></li><li><span class="t">0:02</span><span>Radio gap starts. Lasts 1 s.</span></li><li><span class="t">0:03</span><span>Internet gap starts. Lasts 7 s.</span></li><li><span class="t">0:05</span><span>Message: GPS glitch.</span></li><li><span class="t">0:10</span><span>Mode LAND. Trip: Landing.</span></li><li><span class="t">1:20</span><span>Flight ends.</span></li></ul>
+</section>
+
+<section class="sect panel" aria-label="Charts">
+  <div class="sect-head"><span class="lbl">Over time</span><div class="legend" style="margin:0"><span class="key"><i class="swatch radio"></i>Radio gap</span><span class="key"><i class="swatch net"></i>Internet gap</span></div></div>
+  <div class="chart"><h3>Height <span class="u">m above takeoff</span></h3><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">0</span><span style="top:50.000%">5</span><span style="top:0.000%">10</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="Height, m, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="50.000" y2="50.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,100.000 1.000,50.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 50.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 50.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,60.000 11.000,65.000 12.000,70.000 13.000,75.000 14.000,80.000 15.000,85.000 16.000,90.000 17.000,95.000 18.000,100.000 80.000,100.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 60.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 60.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="elab"></div></div></div><div class="chart"><h3>Ground speed <span class="u">m/s</span></h3><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">0</span><span style="top:50.000%">1</span><span style="top:0.000%">2</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="Ground speed, m/s, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="50.000" y2="50.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,100.000 1.000,40.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 40.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 40.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,75.000 12.000,85.000 14.000,90.000 16.000,95.000 18.000,100.000 80.000,100.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 75.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 75.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="elab"></div></div></div><div class="chart"><h3>Battery <span class="u">%</span></h3><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">90</span><span style="top:50.000%">95</span><span style="top:0.000%">100</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="Battery, %, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="50.000" y2="50.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,50.000 1.000,50.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 50.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 50.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,60.000 15.000,60.000 16.000,70.000 80.000,70.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 60.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 60.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="elab"><span style="top:70.000%">93%</span></div></div></div><div class="chart"><h3>GPS accuracy <span class="u">m, lower is better</span></h3><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">0</span><span style="top:66.667%">1</span><span style="top:33.333%">2</span><span style="top:0.000%">3</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="GPS accuracy, m, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="66.667" y2="66.667" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="33.333" y2="33.333" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,70.000 1.000,70.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 70.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 70.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,20.000 12.000,40.000 14.000,56.667 18.000,66.667 40.000,66.667 60.000,63.333 80.000,66.667" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 20.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 20.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="elab"></div></div></div><div class="chart"><h3>Telemetry radio</h3><div class="legend" style="margin:0 0 8px"><span class="key"><i class="l-ground"></i>Ground</span><span class="key"><i class="l-air"></i>Air</span></div><p class="cap sub">Margin, signal over noise <span class="num">(dB)</span></p><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">0</span><span style="top:66.667%">10</span><span style="top:33.333%">20</span><span style="top:0.000%">30</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="Telemetry radio margin, dB, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="66.667" y2="66.667" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="33.333" y2="33.333" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,26.667 1.000,53.333" fill="none" stroke="#b4432f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 53.333h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 53.333h0" stroke="#b4432f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,70.000 12.000,50.000 16.000,33.333 30.000,30.000 50.000,28.333 80.000,30.000" fill="none" stroke="#b4432f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 70.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 70.000h0" stroke="#b4432f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="0.000,33.333 1.000,60.000" fill="none" stroke="#d3a13f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 60.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 60.000h0" stroke="#d3a13f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,76.667 12.000,56.667 16.000,40.000 30.000,36.667 50.000,35.000 80.000,36.667" fill="none" stroke="#d3a13f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 76.667h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 76.667h0" stroke="#d3a13f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="elab"><span style="top:23.333%">Ground</span><span style="top:43.333%">Air</span></div></div><p class="cap sub">Noise floor <span class="num">(dBm)</span></p><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">-110</span><span style="top:66.667%">-100</span><span style="top:33.333%">-90</span><span style="top:0.000%">-80</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="Telemetry radio noise, dBm, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="66.667" y2="66.667" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="33.333" y2="33.333" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,56.667 1.000,53.333" fill="none" stroke="#b4432f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 53.333h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 53.333h0" stroke="#b4432f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,50.000 16.000,56.667 40.000,60.000 80.000,56.667" fill="none" stroke="#b4432f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 50.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 50.000h0" stroke="#b4432f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="0.000,70.000 1.000,66.667" fill="none" stroke="#d3a13f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 66.667h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 66.667h0" stroke="#d3a13f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,63.333 16.000,70.000 40.000,73.333 80.000,70.000" fill="none" stroke="#d3a13f" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 63.333h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 63.333h0" stroke="#d3a13f" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>
+<div class="elab"><span style="top:53.333%">Ground</span><span style="top:73.333%">Air</span></div></div></div><div class="trow"><div></div><div class="xaxis" aria-hidden="true"><span style="left:0.0000%">0:00</span><span class=minor style="left:12.5000%">0:10</span><span style="left:25.0000%">0:20</span><span class=minor style="left:37.5000%">0:30</span><span style="left:50.0000%">0:40</span><span class=minor style="left:62.5000%">0:50</span><span style="left:75.0000%">1:00</span><span class=minor style="left:87.5000%">1:10</span><span style="left:100.0000%">1:20</span></div><div></div></div>
+</section>
+
+<section class="sect panel" aria-label="Messages">
+  <div class="sect-head"><span class="lbl">Messages</span><span class="cap num">2 messages</span></div>
+  <ul class="msgs"><li><span class="t">0:00</span><span class="sev "><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.5M8 4.6v.9" stroke="currentColor" stroke-width="1.5"/></svg>Info</span><span>Fence enabled</span></li><li><span class="t">0:05</span><span class="sev crit"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg>Critical</span><span>GPS glitch</span></li></ul>
+</section>
+
+<section class="variant">
+<p class="note">State: in flight (flt_3). Every summary field is NULL in the seed. Nothing shows NaN or 0. The page does not poll history; the live position is on the drone page.</p>
+<p class="crumb small"><a href="#">Flights</a> <span class="muted">/</span> flt_3</p>
+<div class="title"><h1>Flight flt_3</h1><span class="tag">In flight</span></div>
+<p class="meta small muted num">Drone <a href='#'>alpha</a> · Started 00:05:00 UTC, 1 Jan 1970</p>
+<div class="top">
+  <section class="panel"><span class="lbl">Flown path</span><div class="state"><p class="small">No positions recorded for this flight yet.</p></div></section>
+  <div class="side">
+    <section class="panel"><span class="lbl">Summary</span><div class="state"><p class="small">The summary is filled in when the flight ends.</p></div><p class="small" style="margin-top:12px"><a href="#">See alpha live</a></p></section>
+    <section class="panel"><span class="lbl">Delivery</span><div class="state"><p class="small">No delivery linked to this flight.</p></div></section>
+  </div>
+</div>
+<section class="sect panel"><span class="lbl" style="display:block;margin-bottom:12px">Over time</span><div class="state"><p class="small">No samples for this flight yet.</p></div></section>
+<section class="sect panel"><span class="lbl" style="display:block;margin-bottom:12px">Messages</span><div class="state"><p class="small">No messages during this flight.</p></div></section>
+</section>
+
+<section class="variant">
+<p class="note">State: end not observed (flt_2, end_observed = 0). Seed values. Charts and timeline look like flt_1 and are left out here.</p>
+<p class="crumb small"><a href="#">Flights</a> <span class="muted">/</span> flt_2</p>
+<div class="title"><h1>Flight flt_2</h1><span class="tag">End not observed</span></div>
+<p class="meta small muted num">Drone <a href='#'>bravo</a> · Started 00:03:20 UTC, 1 Jan 1970 · Last update 00:04:20 UTC</p><p class="why small">The data stopped before the drone was seen to land. The end time is the last update received, so the duration and the battery used may be short.</p>
+<div class="top">
+  <section class="panel"><span class="lbl">Flown path</span><div class="state"><p class="small">No position was recorded for this flight.</p></div><p class="note" style="margin-top:8px">flt_2 has no samples with a position in the seed.</p></section>
+  <div class="side">
+    <section class="panel"><span class="lbl">Summary</span><dl class="sum"><div><dt class="lbl muted">Duration</dt><dd class="num">1 min 0 s</dd></div><div><dt class="lbl muted">Max height</dt><dd class="num">3 <span class=u>m</span></dd></div><div><dt class="lbl muted">Distance</dt><dd class="num">0 <span class=u>m</span></dd></div><div><dt class="lbl muted">Battery</dt><dd class="num">80 → 79 <span class=u>%</span></dd></div><div><dt class="lbl muted">Battery used</dt><dd class="na">—</dd></div><div><dt class="lbl muted">Samples</dt><dd class="num">30</dd></div><div><dt class="lbl muted">Max speed</dt><dd class="na">—</dd></div><div><dt class="lbl muted">Lowest voltage</dt><dd class="na">—</dd></div><div><dt class="lbl muted">Worst GPS</dt><dd class="na">—</dd></div></dl></section>
+    <section class="panel"><span class="lbl">Delivery</span><div class="state"><p class="small">No delivery linked to this flight.</p></div></section>
+  </div>
+</div>
+<section class="sect panel"><div class="sect-head"><span class="lbl">Messages</span><span class="cap num">1 message</span></div><ul class="msgs"><li><span class="t">0:10</span><span class="sev warn"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg>Warning</span><span>Low battery</span></li></ul></section>
+</section>
+
+<section class="variant">
+<p class="note">State: pointer on a chart. A crosshair and a tooltip with the time and the value. The same crosshair shows on every chart and the timeline at once. Touch: tap and drag.</p>
+<section class="panel"><span class="lbl">Over time</span><div class="chart"><h3>Height <span class="u">m above takeoff</span></h3><div class="trow"><div class="ylab" aria-hidden="true"><span style="top:100.000%">0</span><span style="top:50.000%">5</span><span style="top:0.000%">10</span></div>
+<div class="plot"><div class="gap radio" style="left:2.5000%;width:1.2500%"></div><div class="gap net" style="left:3.7500%;width:8.7500%"></div><svg viewBox="0 0 80 100" preserveAspectRatio="none" role="img" aria-label="Height, m, over the flight"><line x1="0" x2="80" y1="100.000" y2="100.000" stroke="#cfcfcb" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="50.000" y2="50.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="80" y1="0.000" y2="0.000" stroke="#ececea" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="0.000,100.000 1.000,50.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 50.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M1.000 50.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/><polyline points="10.000,60.000 11.000,65.000 12.000,70.000 13.000,75.000 14.000,80.000 15.000,85.000 16.000,90.000 17.000,95.000 18.000,100.000 80.000,100.000" fill="none" stroke="#111111" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 60.000h0" stroke="#fff" stroke-width="12" stroke-linecap="round" vector-effect="non-scaling-stroke"/><path d="M10.000 60.000h0" stroke="#111111" stroke-width="8" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="cross" style="left:1.2500%"></div><div class="tip" style="left:calc(1.2500% + 10px);top:4px"><b>0:01</b> · 00:00:11 UTC<br>Height <b>5 m</b></div></div>
+<div class="elab"></div></div></div><div class="trow"><div></div><div class="xaxis" aria-hidden="true"><span style="left:0.0000%">0:00</span><span class=minor style="left:12.5000%">0:10</span><span style="left:25.0000%">0:20</span><span class=minor style="left:37.5000%">0:30</span><span style="left:50.0000%">0:40</span><span class=minor style="left:62.5000%">0:50</span><span style="left:75.0000%">1:00</span><span class=minor style="left:87.5000%">1:10</span><span style="left:100.0000%">1:20</span></div><div></div></div></section>
+</section>
+
+<section class="variant">
+<p class="note">Panel states. Each panel loads and fails on its own; the rest of the page still shows.</p>
+<div class="pstates"><span class="hdr"></span><span class="lbl hdr">Loading</span><span class="lbl hdr">Empty</span><span class="lbl hdr">Error</span><span class="lbl">Flown path</span><div class="state" aria-busy="true"><p class="small muted">Loading the path…</p><div class="sk line" style="width:72%"></div><div class="sk line" style="width:48%"></div></div><div class="state"><p class="small">No position was recorded for this flight.</p></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the flight path.</b></p><p class="small">Reload the page to try again.</p></div><span class="lbl">Summary</span><div class="state" aria-busy="true"><p class="small muted">Loading the summary…</p><div class="sk line" style="width:72%"></div><div class="sk line" style="width:48%"></div></div><div class="state"><p class="small">The summary is filled in when the flight ends.</p></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the summary.</b></p><p class="small">Reload the page to try again.</p></div><span class="lbl">Delivery</span><div class="state" aria-busy="true"><p class="small muted">Loading the delivery…</p><div class="sk line" style="width:72%"></div><div class="sk line" style="width:48%"></div></div><div class="state"><p class="small">No delivery linked to this flight.</p></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the delivery.</b></p><p class="small">Reload the page to try again.</p></div><span class="lbl">Mode and trip</span><div class="state" aria-busy="true"><p class="small muted">Loading the timeline…</p><div class="sk line" style="width:72%"></div><div class="sk line" style="width:48%"></div></div><div class="state"><p class="small">No mode or trip changes recorded.</p></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the timeline.</b></p><p class="small">Reload the page to try again.</p></div><span class="lbl">Over time</span><div class="state" aria-busy="true"><p class="small muted">Loading the samples…</p><div class="sk line" style="width:72%"></div><div class="sk line" style="width:48%"></div></div><div class="state"><p class="small">No samples for this flight yet.</p></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the samples.</b></p><p class="small">Reload the page to try again.</p></div><span class="lbl">Messages</span><div class="state" aria-busy="true"><p class="small muted">Loading messages…</p><div class="sk line" style="width:72%"></div><div class="sk line" style="width:48%"></div></div><div class="state"><p class="small">No messages during this flight.</p></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the messages.</b></p><p class="small">Reload the page to try again.</p></div></div>
+<div style="margin-top:48px;max-width:560px">
+<p class="note" style="margin-bottom:16px">Page state: no flight with this id.</p>
+<p class="crumb small"><a href="#">Flights</a></p><h1>Flight not found</h1><p class="small" style="margin-top:8px">No flight has the id flt_9. <a href="#">See all flights</a></p>
+</div>
+</section>
+
+</main>
+</body>
+</html>

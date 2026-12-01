@@ -61,7 +61,7 @@ export interface FlightMessage {
 	text: string;
 }
 
-const SELECT_FLIGHTS = `SELECT f.*, (SELECT o.id FROM orders o WHERE o.command_id = f.command_id) AS order_id
+export const SELECT_FLIGHTS = `SELECT f.*, (SELECT o.id FROM orders o WHERE o.command_id = f.command_id) AS order_id
 FROM flights f`;
 
 export const SQL = {

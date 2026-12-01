@@ -334,6 +334,16 @@ from the live state. A field the drone did not report shows `Not reported`.
   none is open. Its accessible name is `Position, home and flown path`. With
   no position: `No position reported.`
 - `Recent messages` rows: time as `<hh:mm:ss> UTC`, the severity name, the text.
+  Newest first, with the count `<N> messages` / `1 message` beside the label.
+- When the telemetry service does not answer, the page shows one `Live data
+  unavailable.` box under the title, not one per panel. The panels keep the
+  last values received, greyed, with `Values from the last update.` Before any
+  value has arrived, only the box and the map show.
+- The map reuses the flight map's `Loading the path…` and `Could not load the
+  flight path.`, and adds `No position` to its key when the path has a gap. A
+  failed path still leaves the live position and home on the map.
+- Not-found pages use their heading as the page title: `Drone not found`,
+  `Flight not found`, `Delivery not found`.
 
 Open wording note: the Over time panel says `Loading the samples…` and `Could
 not load the samples.` while its empty state says `No updates for this flight

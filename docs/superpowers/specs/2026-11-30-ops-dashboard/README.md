@@ -289,6 +289,14 @@ are in the final report for his review.
   done`, `hold: accepted`. A reason follows in brackets: `goto uplace: failed
   (battery under 60%)`.
 
+- **Offline age.** `Last update <N> s ago` under a minute, `<N> min ago`
+  under an hour, `<N> h ago` under two days, then `<N> days ago`.
+- **Flight page, delivery panel.** A deleted order shows the tag `Deleted`
+  after the `Delivery <id>` link, in the page header's tag style.
+- **Map.** The zoom buttons keep the map library's own labels, `Zoom in` and
+  `Zoom out`. The attribution reads `© OpenStreetMap contributors` only. A
+  flight with no filed route names its map `Flown path`.
+
 #### Drone page fields
 
 The drone page has no mockup, so its field labels are listed here. Values come

@@ -1,4 +1,5 @@
 import type { HistoryDb } from "../history-db.ts";
+import { pageOf } from "./paging.ts";
 
 export interface LogRow {
 	kind: "message" | "command";
@@ -80,8 +81,6 @@ export async function listLog(db: HistoryDb, f: LogFilter): Promise<{ rows: LogR
 	const commands = half(f, false);
 	const sql = `${SQL.messages}${messages.where} UNION ALL ${SQL.commands}${commands.where} ORDER BY ts DESC, kind LIMIT ${LOG_PAGE + 1}`;
 	const { results } = await db.prepare(sql).bind(...messages.values, ...commands.values).all<RawLogRow>();
-	const page = results.slice(0, LOG_PAGE).map(toLogRow);
-	const last = page[page.length - 1];
-	const nextBefore = results.length > LOG_PAGE && last !== undefined ? last.ts : null;
-	return { rows: page, nextBefore };
+	const page = pageOf(results, LOG_PAGE, (row) => row.ts);
+	return { rows: page.rows.map(toLogRow), nextBefore: page.nextBefore };
 }

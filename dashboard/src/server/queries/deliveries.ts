@@ -1,5 +1,6 @@
 import type { HistoryDb } from "../history-db.ts";
 import { type FlightRow, PAGE_SIZE, SELECT_FLIGHTS } from "./flights.ts";
+import { pageOf } from "./paging.ts";
 
 export interface DeliveryItem {
 	name: string;
@@ -144,10 +145,8 @@ export async function listDeliveries(
 	const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
 	const sql = `SELECT * FROM orders o${where} ORDER BY o.created_at DESC LIMIT ${PAGE_SIZE + 1}`;
 	const { results } = await db.prepare(sql).bind(...values).all<OrderRow>();
-	const page = results.slice(0, PAGE_SIZE);
-	const last = page[page.length - 1];
-	const nextBefore = results.length > PAGE_SIZE && last !== undefined ? last.created_at : null;
-	return { rows: page.map(toDelivery), nextBefore };
+	const page = pageOf(results, PAGE_SIZE, (row) => row.created_at);
+	return { rows: page.rows.map(toDelivery), nextBefore: page.nextBefore };
 }
 
 export async function getDelivery(db: HistoryDb, id: string): Promise<Delivery | null> {

@@ -1,4 +1,5 @@
 import type { HistoryDb } from "../history-db.ts";
+import { pageOf } from "./paging.ts";
 
 export const PAGE_SIZE = 50;
 export const SAMPLE_LIMIT = 20000;
@@ -95,10 +96,7 @@ export async function listFlights(db: HistoryDb, f: FlightFilter): Promise<{ row
 	const where = clauses.length > 0 ? ` WHERE ${clauses.join(" AND ")}` : "";
 	const sql = `${SELECT_FLIGHTS}${where} ORDER BY f.started_at DESC LIMIT ${PAGE_SIZE + 1}`;
 	const { results } = await db.prepare(sql).bind(...values).all<FlightRow>();
-	const rows = results.slice(0, PAGE_SIZE);
-	const last = rows[rows.length - 1];
-	const nextBefore = results.length > PAGE_SIZE && last !== undefined ? last.started_at : null;
-	return { rows, nextBefore };
+	return pageOf(results, PAGE_SIZE, (row) => row.started_at);
 }
 
 export async function getFlight(db: HistoryDb, id: string): Promise<FlightRow | null> {

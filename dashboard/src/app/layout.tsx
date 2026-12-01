@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Atkinson_Hyperlegible_Next, Barlow_Condensed, Libre_Franklin } from "next/font/google";
+import { AppNav } from "@/components/shell/AppNav";
 import "./globals.css";
 
 const libreFranklin = Libre_Franklin({
@@ -35,7 +36,10 @@ export default function RootLayout({
 }>) {
 	return (
 		<html lang="en" className={`${libreFranklin.variable} ${atkinson.variable} ${barlow.variable}`}>
-			<body className="antialiased">{children}</body>
+			<body className="antialiased">
+				<AppNav />
+				<main className="app-main pad">{children}</main>
+			</body>
 		</html>
 	);
 }

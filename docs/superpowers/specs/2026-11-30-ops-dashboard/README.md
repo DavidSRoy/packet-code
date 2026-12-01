@@ -267,6 +267,32 @@ and error states with the shared error copy (`Could not load the <thing>.` /
 - Live states as on the fleet card (`Loading live data…`, `Live data unavailable.`)
 - Not found: `Drone not found`, `No drone has the id <id>.`, `See the fleet`
 
+### Strings added after the review of this list
+
+These fill states the list above left open. Tanner has not seen them yet; they
+are in the final report for his review.
+
+- **Flights list.** A flight that is still in progress shows `—` in Duration,
+  Max height, Distance and Battery used. The Delivery cell is the linked
+  delivery's id, or `—`.
+- **Delivery page.** Loading: `Loading the delivery…`. Error: `Could not load
+  the delivery.` with `Reload the page to try again.` Steps with no events:
+  `No steps recorded.` No plan: `No plan was filed for this delivery.` No
+  route: `No route was filed for this delivery.` No command: `No command was
+  sent for this delivery.`
+- **Drone page.** Recent messages with none: `No recent messages.` With no
+  open flight, the link reads `See the last flight`, and a drone that has
+  never flown shows `No flights yet.` The live panels use the fleet card's
+  loading and error strings.
+- **Log.** A command row shows `—` under Severity. Its Message cell is the
+  action, the pad when there is one, a colon and the status: `goto uplace:
+  done`, `hold: accepted`. A reason follows in brackets: `goto uplace: failed
+  (battery under 60%)`.
+
+Open wording note: the Over time panel says `Loading the samples…` and `Could
+not load the samples.` while its empty state says `No updates for this flight
+yet.` The first two are as approved and are left unchanged.
+
 ## Approved choices
 
 Approved by Tanner as drawn:

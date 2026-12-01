@@ -345,6 +345,51 @@ from the live state. A field the drone did not report shows `Not reported`.
 - Not-found pages use their heading as the page title: `Drone not found`,
   `Flight not found`, `Delivery not found`.
 
+#### Lists, the flight page and the delivery page
+
+- **List filters.** A form with the page's filter fields, an `Apply` button,
+  and a `Clear` link when a filter is set. `Drone` and `Status` start with
+  `All`. `From` and `To` are UTC dates, and `To` includes that day. A filter
+  value the page cannot read is ignored.
+- **List cells.** A time reads `<d Mon yyyy>, <hh:mm:ss> UTC`. A drone, flight
+  or delivery id is a link to its page. An empty cell shows `—`.
+- **Deliveries list.** `Items` reads `<qty> × <item>`, with a comma between
+  items. `Route` reads `<pickup> → <dropoff>`. `Status` is the status name,
+  with the tag `Deleted` for a deleted order. `Total time` is the time from
+  the order being placed to its last step, shown once the order is delivered,
+  failed or cancelled, and `—` before that.
+- **Flight page, long flight.** `This flight has more than 20,000 samples. The
+  path and the charts show the first 20,000.`
+- **Delivery page.** Under the title: `<qty> × <item> · <pickup> → <dropoff> ·
+  Created <hh:mm:ss> UTC, <d Mon yyyy>`, then `Drone <id>` as a link when the
+  order has a drone.
+  - `Steps` columns: `Step`, `Time`, `After the step before`. The step is the
+    order status name, the time reads `<hh:mm:ss> UTC`, and the last column is
+    a duration (`12 s`, `1 min 5 s`), with `—` on the first row.
+  - `Plan and flight` adds the link `Flight <id>` above its rows.
+  - `Route` map key: `Filed route`, `Flown path`, and `No position` when the
+    path has a gap. The map is named `Filed route and flown path`.
+  - `Command steps` rows: `<hh:mm:ss> UTC`, then the same sentence as the log's
+    command rows.
+- **Command step words**, used in the log and on the delivery page:
+
+| Status | Shown as |
+|---|---|
+| `queued` | `queued` |
+| `delivered` | `sent to the laptop` |
+| `accepted` | `accepted` |
+| `rejected` | `rejected` |
+| `in_progress` | `in progress` |
+| `holding` | `holding` |
+| `returning` | `returning` |
+| `done` | `done` |
+| `failed` | `failed` |
+| `stopped_by_pilot` | `stopped by the pilot` |
+| `expired` | `expired` |
+| `superseded` | `replaced by a newer command` |
+
+  A status not in this table is shown as sent.
+
 Open wording note: the Over time panel says `Loading the samples…` and `Could
 not load the samples.` while its empty state says `No updates for this flight
 yet.` The first two are as approved and are left unchanged.

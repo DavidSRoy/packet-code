@@ -41,7 +41,7 @@ interface Props {
 /** One shared empty path, so the scene keeps its identity across renders. */
 const NO_PATH: FlightPathData = { path: [], route: null };
 
-const PANEL_LABELS:Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position" };
+const PANEL_LABELS: Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position" };
 
 function emptyText(variant: MapVariant, isInFlight: boolean): string {
 	if (variant === "drone") return "No position reported.";

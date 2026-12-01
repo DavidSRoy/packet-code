@@ -9,13 +9,13 @@ import { StateBox } from "@/components/states/StateBox";
 import { flightDomain, niceTicks, pointsExtent, seriesPoints } from "@/lib/chart";
 import type { Gap } from "@/lib/gaps";
 import type { Loadable } from "@/lib/loadable";
-import type { FlightSample } from "@/server/queries/flights";
+import type { ChartSample } from "@/server/flight-page";
 
 export interface FlightChartsData {
 	startedAt: number;
 	endedAt: number | null;
 	/** The flight's samples in ts order. */
-	samples: readonly FlightSample[];
+	samples: readonly ChartSample[];
 	gaps: readonly Gap[];
 }
 
@@ -32,7 +32,7 @@ interface PlotSpec {
 	yTicks: number[];
 }
 
-function speed(s: FlightSample): number | null {
+function speed(s: ChartSample): number | null {
 	return s.vn_ms === null || s.ve_ms === null ? null : Math.hypot(s.vn_ms, s.ve_ms);
 }
 
@@ -48,7 +48,7 @@ function plot(heading: PlotSpec["heading"], ariaLabel: string, series: ChartSeri
 	return extent === null ? null : { heading, ariaLabel, series, yTicks: ticksFor(extent, range) };
 }
 
-function single(samples: readonly FlightSample[], name: string, unit: string, decimals: number, pick: (s: FlightSample) => number | null): ChartSeries {
+function single(samples: readonly ChartSample[], name: string, unit: string, decimals: number, pick: (s: ChartSample) => number | null): ChartSeries {
 	return { name, tone: "ink", points: seriesPoints(samples, pick), unit, decimals, endLabel: null };
 }
 
@@ -57,14 +57,14 @@ function lastValueLabel(series: ChartSeries, suffix: string): ChartSeries {
 	return last === undefined || last.v === null ? series : { ...series, endLabel: `${Math.round(last.v)}${suffix}` };
 }
 
-function radioPair(samples: readonly FlightSample[], unit: string, ground: (s: FlightSample) => number | null, air: (s: FlightSample) => number | null): ChartSeries[] {
+function radioPair(samples: readonly ChartSample[], unit: string, ground: (s: ChartSample) => number | null, air: (s: ChartSample) => number | null): ChartSeries[] {
 	return [
 		{ name: "Ground", tone: "ground", points: seriesPoints(samples, ground), unit, decimals: 0, endLabel: "Ground" },
 		{ name: "Air", tone: "air", points: seriesPoints(samples, air), unit, decimals: 0, endLabel: "Air" },
 	];
 }
 
-function buildPlots(samples: readonly FlightSample[]) {
+function buildPlots(samples: readonly ChartSample[]) {
 	const singles = [
 		plot({ level: "title", text: "Height", unit: "m above takeoff" }, "Height, m, over the flight", [single(samples, "Height", "m", 1, (s) => s.height_m)], "from-zero"),
 		plot({ level: "title", text: "Ground speed", unit: "m/s" }, "Ground speed, m/s, over the flight", [single(samples, "Ground speed", "m/s", 1, speed)], "from-zero"),

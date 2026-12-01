@@ -6,7 +6,14 @@ export interface Column<Row> {
 	label: string;
 	/** Right-aligned with tabular figures. */
 	isNumeric?: boolean;
+	/** Running text, such as a message, that wraps; other cells keep one line and the table scrolls. */
+	isWrapping?: boolean;
 	render: (row: Row) => ReactNode;
+}
+
+function cellClass(column: { isNumeric?: boolean; isWrapping?: boolean }): string | undefined {
+	const classes = [column.isNumeric === true ? "is-numeric" : "", column.isWrapping === true ? "wraps" : ""].filter((c) => c !== "");
+	return classes.length > 0 ? classes.join(" ") : undefined;
 }
 
 interface Props<Row> {
@@ -40,7 +47,7 @@ export function DataTable<Row>(props: Props<Row>) {
 					{props.state.data.map((row) => (
 						<tr key={props.rowKey(row)}>
 							{props.columns.map((column) => (
-								<td key={column.label} className={column.isNumeric === true ? "is-numeric" : undefined}>
+								<td key={column.label} className={cellClass(column)}>
 									{column.render(row)}
 								</td>
 							))}

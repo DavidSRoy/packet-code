@@ -47,8 +47,10 @@
 		line-height: 24px;
 	}
 
+	/* Links are underlined, as in the mockups; Tailwind's reset would inherit none. */
 	a {
 		color: var(--color-ink);
+		text-decoration: underline;
 		text-underline-offset: 3px;
 	}
 
@@ -830,6 +832,96 @@
 		}
 	}
 
+	/* Flight page: the path beside the summary and delivery, then full-width sections. */
+	.flight-top {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 32px;
+		margin-top: 32px;
+	}
+
+	.flight-side {
+		display: flex;
+		flex-direction: column;
+		gap: 32px;
+		min-width: 0;
+	}
+
+	.flight-sect {
+		margin-top: 48px;
+	}
+
+	@media (min-width: 901px) {
+		.flight-top {
+			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+		}
+	}
+
+	/* List filters: caps labels over the controls, on one row that wraps. */
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 12px 16px;
+		margin-bottom: 32px;
+	}
+
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.filters select,
+	.filters input,
+	.filters button {
+		height: 40px;
+		font-size: 15px;
+		line-height: 20px;
+		border-radius: 4px;
+	}
+
+	.filters select,
+	.filters input {
+		min-width: 160px;
+		padding: 0 10px;
+		border: 1px solid var(--color-ink-2);
+		background: var(--color-white);
+		color: var(--color-ink);
+	}
+
+	.filters button {
+		padding: 0 16px;
+		background: var(--color-ink);
+		color: var(--color-white);
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.filters select:focus-visible,
+	.filters input:focus-visible,
+	.filters button:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+
+	.filters-clear {
+		align-self: center;
+		margin-top: 20px;
+		font-size: 15px;
+	}
+
+	@media (max-width: 480px) {
+		.field {
+			flex: 1 1 100%;
+		}
+
+		.filters select,
+		.filters input {
+			width: 100%;
+		}
+	}
+
 	/* Beside the page title the live status reads on one line: dot, word, then the age. */
 	.page-head .live {
 		flex-direction: row;
@@ -857,10 +949,18 @@
 		white-space: nowrap;
 	}
 
+	/* Cells keep one line, so a narrow screen scrolls the table instead of stacking each value; a column of
+	   running text opts in to wrapping. */
 	.data-table td {
 		padding: 10px 16px 10px 0;
 		border-top: 1px solid var(--color-rule);
 		vertical-align: baseline;
+		white-space: nowrap;
+	}
+
+	.data-table td.wraps {
+		white-space: normal;
+		min-width: 240px;
 	}
 
 	.data-table .is-numeric {

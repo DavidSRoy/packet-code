@@ -62,4 +62,32 @@ check(
 const malformed = await page("/drones/NOT_AN_ID");
 check("a malformed drone id is 404", malformed.status === 404 && malformed.text.includes("Drone not found"));
 
+const flights = await page("/flights");
+const flightLink = flights.text.match(/href="\/flights\/(flt_[^"]+)"/);
+check("the flight log is 200 and links a flight", flights.status === 200 && flightLink !== null);
+check("the flight log has its columns", flights.text.includes("<title>Flights</title>") && flights.text.includes("Battery used"));
+if (flightLink !== null) {
+	const flight = await page(`/flights/${flightLink[1]}`);
+	// The summary sets the unit in its own span (`343<span class="u"> m</span>`), so the check reads the text without tags.
+	const flightText = flight.text.replace(/<[^>]*>/g, "");
+	check("the mock delivery's flight page is 200 and shows its distance", flight.status === 200 && flightText.includes("343 m"));
+	check(
+		"the flight page has its panels",
+		flight.text.includes("Flown path") && flight.text.includes("Mode and trip") && flight.text.includes("Over time"),
+	);
+}
+const filtered = await page("/flights?drone=no-such-drone");
+check("a filter that matches nothing says so", filtered.status === 200 && filtered.text.includes("No flights match these filters."));
+// The sentence of a not-found page is rendered in the browser (see the drone 404 above); the visual check reads it.
+const noFlight = await page("/flights/flt_nope");
+check(
+	"an unknown flight is the flights segment's 404, titled Flight not found",
+	noFlight.status === 404 &&
+		noFlight.text.includes("Flight not found") &&
+		noFlight.text.includes('<meta name="robots" content="noindex"/>') &&
+		noFlight.text.includes('\\"FlightNotFound\\"'),
+);
+const badFlight = await page("/flights/NOT_AN_ID");
+check("a malformed flight id is 404", badFlight.status === 404 && badFlight.text.includes("Flight not found"));
+
 process.exit(failed);

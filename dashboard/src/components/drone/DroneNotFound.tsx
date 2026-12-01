@@ -12,7 +12,8 @@ export function DroneNotFound() {
 		<>
 			<PageHeader title="Drone not found" />
 			{/* The id comes from the URL: React text only. */}
-			{id === null ? null : <p className="break-words">No drone has the id {id}.</p>}
+			{/* One text node, so the server HTML carries the sentence whole. */}
+			{id === null ? null : <p className="break-words">{`No drone has the id ${id}.`}</p>}
 			<p className="mt-4">
 				<Link className="font-bold" href="/">
 					See the fleet

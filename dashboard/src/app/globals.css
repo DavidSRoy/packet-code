@@ -249,11 +249,24 @@
 		gap: 12px;
 	}
 
+	/* The id keeps its full width; when the id and the live status do not fit on one line, the status drops
+	   below, still at the right. Only an id wider than the card itself wraps, anywhere, so it never overflows. */
 	.card-head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: 12px;
+		gap: 4px 12px;
+	}
+
+	.card-head h2,
+	.page-head h1 {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+
+	.card-head .live {
+		margin-left: auto;
 	}
 
 	.card-head h2 a {
@@ -753,6 +766,11 @@
 		color: var(--color-ink-2);
 	}
 
+	/* The last messages received while the live data is not current, greyed like the live fields. */
+	.msgs.stale li {
+		color: var(--color-ink-2);
+	}
+
 	/* Recent messages carry a clock time, `hh:mm:ss UTC`. */
 	.msgs.is-clock li {
 		grid-template-columns: 104px 112px minmax(0, 1fr);
@@ -798,6 +816,11 @@
 
 		.drone-position {
 			grid-column: span 2;
+		}
+
+		/* Before any live value has arrived during a live error, the map is the only panel. */
+		.drone-position.is-alone {
+			grid-column: 1 / -1;
 		}
 
 		.drone-side {

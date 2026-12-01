@@ -49,7 +49,16 @@ check("the drone page is 200 and names mock-v0", drone.status === 200 && drone.t
 check("the drone page has its panels", drone.text.includes("Position") && drone.text.includes("Recent messages"));
 const unknown = await page("/drones/no-such-drone");
 check("an unknown drone is 404", unknown.status === 404);
-check("the 404 says the drone was not found", unknown.text.includes("Drone not found"));
+// Next answers a notFound() from a page with its error shell (`<html id="__next_error__">`, empty body) and the
+// React payload; the browser renders the segment's not-found page from it. So the server HTML carries the title,
+// noindex and a reference to the drones segment's own not-found component, not its sentences. The sentences are
+// checked in the browser by the visual check.
+check(
+	"the 404 is the drones segment's not-found page, unindexed, titled Drone not found",
+	unknown.text.includes("Drone not found") &&
+		unknown.text.includes('<meta name="robots" content="noindex"/>') &&
+		unknown.text.includes('\\"DroneNotFound\\"'),
+);
 const malformed = await page("/drones/NOT_AN_ID");
 check("a malformed drone id is 404", malformed.status === 404 && malformed.text.includes("Drone not found"));
 

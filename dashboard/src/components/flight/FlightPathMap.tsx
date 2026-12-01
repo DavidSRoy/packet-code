@@ -38,7 +38,10 @@ interface Props {
 	children?: ReactNode;
 }
 
-const PANEL_LABELS: Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position" };
+/** One shared empty path, so the scene keeps its identity across renders. */
+const NO_PATH: FlightPathData = { path: [], route: null };
+
+const PANEL_LABELS:Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position" };
 
 function emptyText(variant: MapVariant, isInFlight: boolean): string {
 	if (variant === "drone") return "No position reported.";
@@ -49,7 +52,9 @@ function emptyText(variant: MapVariant, isInFlight: boolean): string {
  *  the filed route as a wide red wash, with a scale and north. Fits its view to what it is given. */
 export function FlightPathMap(props: Props) {
 	const variant = props.variant ?? "flight";
-	const data = props.state.status === "ready" ? props.state.data : null;
+	const isPathFailed = props.state.status === "error";
+	// A failed path on the drone page still leaves the live position and home on the map, drawn over no path.
+	const data = props.state.status === "ready" ? props.state.data : variant === "drone" && isPathFailed ? NO_PATH : null;
 	const liveLat = props.live?.lat ?? null;
 	const liveLon = props.live?.lon ?? null;
 	const heading = props.live?.headingDeg ?? null;
@@ -79,7 +84,7 @@ export function FlightPathMap(props: Props) {
 			</Panel>
 		);
 	}
-	if (view === null) {
+	if (view === null || (isPathFailed && view.live === null && view.home === null)) {
 		return (
 			<Panel label={label} aside={props.aside}>
 				<StateBox variant="error" text="Could not load the flight path." />
@@ -97,6 +102,11 @@ export function FlightPathMap(props: Props) {
 	}
 	return (
 		<Panel label={label} aside={props.aside}>
+			{isPathFailed ? (
+				<div className="mb-4">
+					<StateBox variant="error" text="Could not load the flight path." />
+				</div>
+			) : null}
 			<PathMap view={view} variant={variant} routeOrderId={data?.route?.orderId ?? null} />
 			{props.children}
 		</Panel>

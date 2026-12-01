@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fetchLiveState } from "../src/server/live.ts";
-import { parseDroneState } from "../src/lib/live-state.ts";
+import { liveAfterError, liveView, parseDroneState } from "../src/lib/live-state.ts";
+import type { DroneState, LiveState } from "../src/lib/live-state.ts";
 
 test("asks the telemetry Worker with the read token", async () => {
 	const calls: [string, string][] = [];
@@ -122,4 +123,33 @@ test("parseDroneState rejects text that is not a drone state", () => {
 	assert.equal(parseDroneState('{"drone_id":"x"}'), null);
 	assert.equal(parseDroneState('{"drone_id":1,"online":true}'), null);
 	assert.equal(parseDroneState('{"drone_id":"x","online":"true"}'), null);
+});
+
+function liveOf(online: boolean): DroneState {
+	const state = parseDroneState(JSON.stringify({ drone_id: "mock-v0", online }));
+	if (state === null) throw new Error("[live.test:liveOf] The test state did not parse — {}");
+	return state;
+}
+
+test("a failed poll keeps the last values received", () => {
+	const ready: LiveState = { phase: "ready", state: liveOf(true), receivedAt: 5 };
+	const failed = liveAfterError(ready);
+	assert.deepEqual(failed, { phase: "error", last: { state: ready.state, receivedAt: 5 } });
+	assert.deepEqual(liveAfterError(failed), failed, "a second failure keeps the same values");
+	assert.deepEqual(liveAfterError({ phase: "loading" }), { phase: "error", last: null });
+	assert.deepEqual(liveAfterError(null), { phase: "error", last: null });
+});
+
+test("what the drone page shows for each live phase", () => {
+	const online = liveOf(true);
+	const offline = liveOf(false);
+	assert.deepEqual(liveView({ phase: "loading" }), { kind: "loading" });
+	assert.deepEqual(liveView({ phase: "error", last: null }), { kind: "none" });
+	assert.deepEqual(liveView({ phase: "ready", state: online, receivedAt: 1 }), { kind: "values", state: online, isStale: false });
+	assert.deepEqual(liveView({ phase: "ready", state: offline, receivedAt: 1 }), { kind: "values", state: offline, isStale: true });
+	assert.deepEqual(liveView({ phase: "error", last: { state: online, receivedAt: 1 } }), {
+		kind: "values",
+		state: online,
+		isStale: true,
+	});
 });

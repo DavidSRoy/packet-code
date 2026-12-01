@@ -3,12 +3,11 @@
 import type { ReactNode } from "react";
 import { BatteryValue } from "@/components/fleet/BatteryValue";
 import { GpsQuality } from "@/components/fleet/GpsQuality";
-import type { LiveState } from "@/components/live/useLiveState";
-import { StateBox } from "@/components/states/StateBox";
 import type { FieldValue, LiveField } from "@/lib/drone-fields";
+import type { LiveView } from "@/lib/live-state";
 
 interface Props {
-	live: LiveState;
+	view: LiveView;
 	fields: readonly LiveField[];
 	/** A line under the fields once they show. */
 	note?: string | null;
@@ -35,20 +34,12 @@ function valueNode(value: FieldValue): ReactNode {
 	}
 }
 
-/** A list of live fields with the fleet card's live states: skeleton values while loading, the retrying error box,
- *  greyed values while the drone is offline, and `Not reported` for a field the drone did not send. */
+/** A list of live fields: skeleton values while the first answer loads, nothing when the telemetry service failed
+ *  before any answer (the page shows the one error box), greyed values when they are not current, and
+ *  `Not reported` for a field the drone did not send. */
 export function LiveFields(props: Props) {
-	if (props.live.phase === "error") {
-		return (
-			<StateBox
-				variant="error"
-				text="Live data unavailable."
-				detail="The telemetry service did not respond. Trying again every second."
-				isRetrying
-			/>
-		);
-	}
-	if (props.live.phase === "loading") {
+	if (props.view.kind === "none") return null;
+	if (props.view.kind === "loading") {
 		return (
 			<dl className="fields" aria-busy="true">
 				{props.fields
@@ -64,14 +55,14 @@ export function LiveFields(props: Props) {
 			</dl>
 		);
 	}
-	const state = props.live.state;
+	const state = props.view.state;
 	const shown = props.fields.flatMap((field) => {
 		const value = field.read(state);
 		return value === null ? [] : [{ label: field.label, value }];
 	});
 	return (
 		<>
-			<dl className={state.online ? "fields" : "fields stale"}>
+			<dl className={props.view.isStale ? "fields stale" : "fields"}>
 				{shown.map((field) => (
 					<div key={field.label}>
 						<dt className="lbl muted">{field.label}</dt>

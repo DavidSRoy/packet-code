@@ -1,12 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flightPhase, gpsQualityLabel, orderStatusLabel, severityName, tripStateLabel } from "../src/lib/labels.ts";
+import { flightPhase, flytoStateLabel, gpsQualityLabel, orderStatusLabel, severityName, tripStateLabel } from "../src/lib/labels.ts";
 
 test("trip states read as the approved words, unknown ones as sent", () => {
 	assert.deepEqual(
 		["idle", "starting", "uploading", "enroute", "landing", "arrived", "holding", "returning", "failed", "pilot", "warp"].map(tripStateLabel),
 		["Idle", "Starting", "Uploading route", "En route", "Landing", "Arrived", "Holding", "Returning", "Failed", "Pilot in control", "warp"],
 	);
+});
+
+test("a sent code that names an object member is shown as sent, never as that member", () => {
+	for (const code of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+		assert.equal(tripStateLabel(code), code);
+		assert.equal(orderStatusLabel(code), code);
+		assert.equal(flytoStateLabel(code), code);
+	}
 });
 
 test("order statuses read as the approved words", () => {

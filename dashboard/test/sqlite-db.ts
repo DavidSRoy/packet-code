@@ -49,6 +49,13 @@ export function openEmptyDb(): HistoryDb {
 	return wrap(openMigrated());
 }
 
+/** A migrated database holding only the rows the given SQL inserts. */
+export function openDbWith(sql: string): HistoryDb {
+	const sqlite = openMigrated();
+	sqlite.exec(sql);
+	return wrap(sqlite);
+}
+
 export function openSeededDb(): HistoryDb {
 	return wrap(openSeeded());
 }

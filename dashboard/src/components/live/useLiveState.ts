@@ -1,23 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { parseDroneState } from "@/lib/live-state";
-import type { DroneState } from "@/lib/live-state";
+import { liveAfterError, parseDroneState } from "@/lib/live-state";
+import type { LiveState } from "@/lib/live-state";
 
-export type LiveState =
-	| { phase: "loading" }
-	| { phase: "error" }
-	| { phase: "ready"; state: DroneState; receivedAt: number };
+export type { LiveState } from "@/lib/live-state";
 
 const POLL_MS = 1000;
 
-/** Polls /api/live/<id> once a second while the tab is visible. Never two requests at once. */
+/** Polls /api/live/<id> once a second while the tab is visible. Never two requests at once.
+ *  A failed poll gives the `error` phase, which keeps the last values received for this drone. */
 export function useLiveState(droneId: string): LiveState {
 	// The result is kept with its id, so a new id reads as loading until its first answer.
 	const [stored, setStored] = useState<{ droneId: string; live: LiveState } | null>(null);
 
 	useEffect(() => {
 		const setLive = (live: LiveState): void => setStored({ droneId, live });
+		const setFailed = (): void =>
+			setStored((previous) => ({ droneId, live: liveAfterError(previous !== null && previous.droneId === droneId ? previous.live : null) }));
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let controller: AbortController | undefined;
 		let isStopped = false;
@@ -30,10 +30,11 @@ export function useLiveState(droneId: string): LiveState {
 				const res = await fetch(`/api/live/${encodeURIComponent(droneId)}`, { cache: "no-store", signal: own.signal });
 				const state = res.status === 200 ? parseDroneState(await res.text()) : null;
 				if (isStopped || own.signal.aborted) return;
-				setLive(state ? { phase: "ready", state, receivedAt: Date.now() } : { phase: "error" });
+				if (state === null) setFailed();
+				else setLive({ phase: "ready", state, receivedAt: Date.now() });
 			} catch {
 				if (isStopped || own.signal.aborted) return;
-				setLive({ phase: "error" });
+				setFailed();
 			}
 			controller = undefined;
 			schedule();

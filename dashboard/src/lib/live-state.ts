@@ -48,6 +48,35 @@ export interface DroneState {
 	messages: { time: string; severity: number; text: string }[] | null;
 }
 
+/** One answer from /api/live and when the browser got it. */
+export interface LiveValues {
+	state: DroneState;
+	receivedAt: number;
+}
+
+/** The live state of one drone as the page polls it. A failed poll keeps the last values received, if any. */
+export type LiveState =
+	| { phase: "loading" }
+	| { phase: "error"; last: LiveValues | null }
+	| ({ phase: "ready" } & LiveValues);
+
+/** The state after a failed poll: an error that still carries the last values received. */
+export function liveAfterError(previous: LiveState | null): LiveState {
+	if (previous === null || previous.phase === "loading") return { phase: "error", last: null };
+	if (previous.phase === "error") return previous;
+	return { phase: "error", last: { state: previous.state, receivedAt: previous.receivedAt } };
+}
+
+/** What a live panel shows: skeletons while the first answer loads, nothing when the service failed before any
+ *  answer, else values, greyed (`isStale`) when the drone is offline or the latest poll failed. */
+export type LiveView = { kind: "loading" } | { kind: "none" } | { kind: "values"; state: DroneState; isStale: boolean };
+
+export function liveView(live: LiveState): LiveView {
+	if (live.phase === "loading") return { kind: "loading" };
+	if (live.phase === "error") return live.last === null ? { kind: "none" } : { kind: "values", state: live.last.state, isStale: true };
+	return { kind: "values", state: live.state, isStale: !live.state.online };
+}
+
 type Obj = Record<string, unknown>;
 
 function isObj(v: unknown): v is Obj {

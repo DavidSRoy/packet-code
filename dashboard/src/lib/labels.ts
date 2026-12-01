@@ -1,6 +1,12 @@
 // The words a user reads for values the drone and the server send as codes.
 // Codes without an approved word are shown as sent.
 
+/** The approved word for a sent code, or the code itself. Only the map's own keys count: a code such as
+ *  `constructor` or `toString` must never resolve to an inherited object member. */
+function wordFor(words: Readonly<Record<string, string>>, code: string): string {
+	return Object.hasOwn(words, code) ? words[code] : code;
+}
+
 const TRIP_STATES: Readonly<Record<string, string>> = {
 	idle: "Idle",
 	starting: "Starting",
@@ -15,7 +21,7 @@ const TRIP_STATES: Readonly<Record<string, string>> = {
 };
 
 export function tripStateLabel(state: string): string {
-	return TRIP_STATES[state] ?? state;
+	return wordFor(TRIP_STATES, state);
 }
 
 const ORDER_STATUSES: Readonly<Record<string, string>> = {
@@ -30,7 +36,7 @@ const ORDER_STATUSES: Readonly<Record<string, string>> = {
 };
 
 export function orderStatusLabel(status: string): string {
-	return ORDER_STATUSES[status] ?? status;
+	return wordFor(ORDER_STATUSES, status);
 }
 
 const SEVERITIES = ["Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Info", "Debug"] as const;
@@ -73,10 +79,10 @@ const FLYTO_STATES: Readonly<Record<string, string>> = {
 };
 
 export function flytoStateLabel(state: string): string {
-	return FLYTO_STATES[state] ?? state;
+	return wordFor(FLYTO_STATES, state);
 }
 
-export type FlightPhase ="in_flight" | "finished" | "end_not_observed";
+export type FlightPhase = "in_flight" | "finished" | "end_not_observed";
 
 export function flightPhase(flight: { ended_at: number | null; end_observed: number | null }): FlightPhase {
 	if (flight.ended_at === null) return "in_flight";

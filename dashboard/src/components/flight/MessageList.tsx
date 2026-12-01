@@ -13,6 +13,8 @@ interface Props {
 	/** The messages in time order. */
 	state: Loadable<readonly FlightMessage[]>;
 	variant: MessageListVariant;
+	/** Greys the rows: they are the last ones received, not current. */
+	isStale?: boolean;
 }
 
 const COPY = {
@@ -37,7 +39,8 @@ function timeText(variant: MessageListVariant, ts: number): string {
 	return variant.kind === "flight" ? formatSinceStart(ts, variant.startedAt) : `${formatClockUtc(ts)} UTC`;
 }
 
-/** Flight controller messages: time, severity and text, newest last. */
+/** Flight controller messages: time, severity and text, in the order given (a flight's oldest first, the drone's
+ *  recent ones newest first). */
 export function MessageList(props: Props) {
 	const copy = COPY[props.variant.kind];
 	if (props.state.status === "loading") {
@@ -64,7 +67,7 @@ export function MessageList(props: Props) {
 	}
 	return (
 		<Panel label={copy.label} aside={<span className="cap num">{formatCount(messages.length, "message", "messages")}</span>}>
-			<ul className={props.variant.kind === "recent" ? "msgs is-clock" : "msgs"}>
+			<ul className={["msgs", props.variant.kind === "recent" ? "is-clock" : "", props.isStale === true ? "stale" : ""].join(" ").trim()}>
 				{messages.map((message, i) => (
 					<li key={`${message.ts}-${i}`}>
 						<span className="t">{timeText(props.variant, message.ts)}</span>

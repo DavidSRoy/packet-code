@@ -128,8 +128,17 @@ test("fly-to states read as the approved words, others as sent", () => {
 	);
 });
 
-test("live messages get a time in ms; a message with no readable time is left out", () => {
+test("live messages get a time in ms, newest first; a message with no readable time is left out", () => {
 	assert.deepEqual(liveMessages(FULL.messages), [{ ts: 300000, severity: 4, text: "Low battery" }]);
+	const sent = [
+		{ time: "1970-01-01T00:00:01.000Z", severity: 6, text: "first" },
+		{ time: "1970-01-01T00:00:02.000Z", severity: 6, text: "second" },
+		{ time: "1970-01-01T00:00:03.000Z", severity: 6, text: "third" },
+	];
+	assert.deepEqual(
+		liveMessages(sent)?.map((m) => m.text),
+		["third", "second", "first"],
+	);
 	assert.deepEqual(liveMessages([{ time: "soon", severity: 6, text: "x" }]), []);
 	assert.equal(liveMessages(null), null);
 });

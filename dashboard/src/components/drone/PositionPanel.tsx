@@ -5,16 +5,17 @@ import type { ReactNode } from "react";
 import { LiveFields } from "@/components/drone/LiveFields";
 import { FlightPathMap } from "@/components/flight/FlightPathMap";
 import type { FlightPathData } from "@/components/flight/FlightPathMap";
-import type { LiveState } from "@/components/live/useLiveState";
 import { Panel } from "@/components/shell/Panel";
 import { POSITION_FIELDS } from "@/lib/drone-fields";
+import type { LiveView } from "@/lib/live-state";
 import type { Loadable } from "@/lib/loadable";
 import type { DroneTrack } from "@/server/drone-track";
 
 interface Props {
 	/** The open or last flight and its path, from history. */
 	track: Loadable<DroneTrack>;
-	live: LiveState;
+	/** The live values: current, or the last ones received while the telemetry service fails. */
+	view: LiveView;
 }
 
 /** The link to the flight the map draws, once history has loaded. */
@@ -34,25 +35,26 @@ function point(lat: number | null | undefined, lon: number | null | undefined): 
 }
 
 /** The drone's live position, heading and home on the map with the path of its open or last flight,
- *  then its height and heading. The path is history; the rest is live and loads and fails on its own. */
+ *  then its height and heading. The path is history; the rest is live. The last values received stay on the map
+ *  while the telemetry service fails, so the map stays mounted and keeps the user's pan and zoom. */
 export function PositionPanel(props: Props) {
 	const aside = flightLink(props.track);
 	const fields = (
 		<div className="mt-4">
-			<LiveFields live={props.live} fields={POSITION_FIELDS} />
+			<LiveFields view={props.view} fields={POSITION_FIELDS} />
 		</div>
 	);
 	const hasPath = props.track.status === "ready" && props.track.data.map.path.some((p) => p.lat !== null && p.lon !== null);
-	// With no path to draw, the map waits on the live position: its loading and error states are the live ones.
-	if (props.track.status === "ready" && !hasPath && props.live.phase !== "ready") {
+	// With no path to draw, the map waits for the first live answer.
+	if (props.track.status === "ready" && !hasPath && props.view.kind === "loading") {
 		return (
 			<Panel label="Position" aside={aside}>
-				<LiveFields live={props.live} fields={POSITION_FIELDS} />
+				<LiveFields view={props.view} fields={POSITION_FIELDS} />
 			</Panel>
 		);
 	}
 
-	const state = props.live.phase === "ready" ? props.live.state : null;
+	const state = props.view.kind === "values" ? props.view.state : null;
 	const position = point(state?.position?.lat, state?.position?.lon);
 	const mapState: Loadable<FlightPathData> =
 		props.track.status === "ready" ? { status: "ready", data: props.track.data.map } : props.track;

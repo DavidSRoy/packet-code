@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { collapseSteps } from "../src/lib/timeline.ts";
+import { collapseSteps, segments } from "../src/lib/timeline.ts";
 import { deliveryEvents } from "../src/server/queries/deliveries.ts";
 import { openSeededDb } from "./sqlite-db.ts";
 
@@ -26,4 +26,20 @@ test("a status that returns later is a new step", () => {
 		{ seq: 3, ts: 3, status: "a", source: "api", reason: null },
 	]);
 	assert.deepEqual(steps.map((s) => s.status), ["a", "b", "a"]);
+});
+
+test("segments run until the next different value, skipping nulls", () => {
+	assert.deepEqual(
+		segments([{ ts: 1, value: "GUIDED" }, { ts: 2, value: "GUIDED" }, { ts: 3, value: null }, { ts: 4, value: "LAND" }]),
+		[{ value: "GUIDED", from: 1, to: 4 }, { value: "LAND", from: 4, to: 4 }],
+	);
+	assert.deepEqual(segments([]), []);
+	assert.deepEqual(segments([{ ts: 1, value: null }]), []);
+});
+
+test("a null between equal values does not split the run", () => {
+	assert.deepEqual(
+		segments([{ ts: 1, value: "A" }, { ts: 2, value: null }, { ts: 3, value: "A" }, { ts: 5, value: "B" }]),
+		[{ value: "A", from: 1, to: 5 }, { value: "B", from: 5, to: 5 }],
+	);
 });

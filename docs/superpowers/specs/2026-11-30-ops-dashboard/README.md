@@ -29,6 +29,8 @@ copy.
 - **The seed's own mismatch.** The `flt_1` summary says max height 10 m and distance
   342.9 m, but its five samples never pass 5 m and move about 22 m. The summary is the
   seed's; the chart follows the samples. The built page shows whatever D1 holds.
+  Likewise the `ord_1` flight plan says `length_m` 500, but its route has two points
+  about 22 m apart. The delivery page shows the plan's own `length_m`.
 - **Times.** Seed times are milliseconds from 0, so dates read 1 Jan 1970. The mockups
   show times of day in UTC, and flight-page times as time since the flight started.
 - **Maps.** The flown path and the filed route are drawn as a schematic from the seed's
@@ -48,6 +50,14 @@ copy.
 - A panel is a 1.5 px ink rule with a caps label under it. No boxes around panels; fleet
   cards keep a hairline box so the cards separate in the grid.
 - One mustard tag per screen, for the flight's state.
+- Headings: the page title is `h1`, panel labels are `h2` (styled as caps labels), chart
+  titles are `h3`. On the fleet page each drone id is an `h2`.
+- Error copy differs on purpose: live data is polled every second, so the fleet card's live
+  error says it tries again by itself; history panels are loaded once, so they say
+  `Reload the page to try again.`
+- "Update" is the word for one telemetry report from the drone in running text
+  (`Last update`, `no updates reached the server`, `No updates for this flight yet.`).
+  The summary field label stays `Samples`.
 - Read-only: no buttons that act on a drone or an order anywhere.
 
 ## Components
@@ -77,13 +87,18 @@ Every component owns its loading, empty and error state, shown in place of its c
 ### Chart notes
 
 - Single-series charts are ink and carry no legend; the title names the series and unit.
-- Telemetry radio has two series (ground and air) in red and mustard, validated with the
-  dataviz palette checker (CVD separation 20.3, normal-vision 23.4; mustard is under 3:1
-  on white, so both lines carry direct end labels and a legend).
+- Telemetry radio has two series. Ground is a solid red line (`#b4432f`). Air is a dashed
+  line in a darker mustard, `#b38228` (3.42:1 on white), used for chart lines and their
+  legend key only; the brand mustard `#d3a13f` (2.35:1) stays for the tag. The pair passes
+  the dataviz palette checker on white (CVD separation 10.4, normal vision 15.1, both
+  at least 3:1). The dash, the legend and the end labels mean the two lines differ by
+  more than colour.
 - Margin (dB) and noise floor (dBm) are two plots on the same time axis, not one plot
   with two y-axes.
 - Radio gaps are a solid light grey band; internet gaps are a grey 135° hatch. Both are
-  named in a key and in the change list, so identity is never colour alone.
+  named in a key and in the change list, so identity is never colour alone. Below 600 px
+  wide a gap band is at least 8 px wide (it keeps its start; the radio gap sits above the
+  internet gap where they overlap). At desktop width the bands are drawn to scale.
 - Battery's y-axis runs 90 to 100 % so a 2 % change is visible; the other axes start at 0.
 
 ## Every string a user reads
@@ -137,8 +152,9 @@ Placeholders in angle brackets. `N` values use singular forms where N is 1
   `Message: <text>.`, `Radio gap starts. Lasts <N> s.`, `Internet gap starts. Lasts <N> s.`,
   `Flight ends.`
 - Chart titles: `Height` `m above takeoff`; `Ground speed` `m/s`; `Battery` `%`;
-  `GPS accuracy` `m, lower is better`; `Telemetry radio` with `Ground`, `Air`,
-  `Margin, signal over noise (dB)`, `Noise floor (dBm)`
+  `GPS accuracy` `m, lower is better`; `Telemetry radio` with
+  `Ground is the laptop's radio. Air is the drone's radio. A higher margin is better.`,
+  `Ground`, `Air`, `Margin, signal over noise (dB)`, `Noise floor (dBm)`
 - Tooltip: `<m:ss> · <hh:mm:ss> UTC`, `<Series> <value> <unit>`
 - Messages: `<N> messages` / `1 message`; severities `Emergency`, `Alert`, `Critical`,
   `Error`, `Warning`, `Notice`, `Info`, `Debug`
@@ -147,17 +163,117 @@ Placeholders in angle brackets. `N` values use singular forms where N is 1
   `Loading the timeline…`, `Loading the samples…`, `Loading messages…`
 - Empty: `No position was recorded for this flight.`, `No positions recorded for this flight yet.`,
   `The summary is filled in when the flight ends.`, `No delivery linked to this flight.`,
-  `No mode or trip changes recorded.`, `No samples for this flight yet.`,
+  `No mode or trip changes recorded.`, `No updates for this flight yet.`,
   `No messages during this flight.`
 - Error: `Could not load the flight path.`, `Could not load the summary.`,
   `Could not load the delivery.`, `Could not load the timeline.`,
   `Could not load the samples.`, `Could not load the messages.`
 - Not found: `Flight not found`, `No flight has the id <id>.`, `See all flights`
 
-## Open decisions
+## Assistive text
 
-1. Time zone: UTC (as drawn) or the viewer's local time.
-2. Offline drone card: show the last reported values greyed (as drawn) or hide them.
-3. Summary fields the flight has no value for: show `—` (as drawn) or leave them out.
-4. Ground and air radio colours: red and mustard (as drawn).
-5. Pad ids (`qfc`, `uplace`) shown raw, or mapped to display names once a names source exists.
+Every `aria-label` and `title` string in the two mockups. `<id>` and `<…>` vary with the data.
+
+- Page titles (`<title>`): `Fleet`, `Flight <id>`
+- Nav: `Main`
+- Fleet: `Drones` (card grid), `Drone <id>` (each card)
+- Flight panels: `Flown path`, `Summary`, `Delivery`, `Mode and trip`, `Over time`, `Messages`
+- Map: `Flown path and filed route, schematic` (the built map uses `Flown path and filed route`)
+- Charts: `Height, m, over the flight`, `Ground speed, m/s, over the flight`,
+  `Battery, %, over the flight`, `GPS accuracy, m, over the flight`,
+  `Telemetry radio margin, dB, over the flight`, `Telemetry radio noise, dBm, over the flight`
+- Change list: `Changes during the flight`
+- Timeline segment titles: the segment's own label (`GUIDED`, `LAND`, `Uploading route`,
+  `En route`, `Landing`, `No data`, `Radio gap`, `Internet gap`)
+- Message pin titles: `<m:ss> <message text>` (`0:00 Fence enabled`, `0:05 GPS glitch`)
+
+## Summary formats not shown with a value
+
+The seed has no value for these three fields, so the mockups show `—`. With a value:
+
+| Field | Format | Example |
+|---|---|---|
+| `Max speed` | m/s, one decimal, with the unit | `5.0 m/s` |
+| `Lowest voltage` | volts, one decimal, with the unit | `23.1 V` |
+| `Worst GPS` | the GPS field's words | `Good`, `Poor`, `Bad` |
+
+## Order status names
+
+For the delivery pages and the flight page's delivery panel.
+
+| Status | Shown as |
+|---|---|
+| `placed` | `Placed` |
+| `accepted` | `Accepted` |
+| `picked_up` | `Picked up` |
+| `loaded` | `Loaded` |
+| `in_flight` | `In flight` |
+| `delivered` | `Delivered` |
+| `failed` | `Failed` |
+| `cancelled` | `Cancelled` |
+
+An order with a deletion time also carries the label `Deleted`.
+
+## Pages without a mockup
+
+Same voice and components as the two mockups: `PageHeader`, a panel per section, a table
+with caps column labels, status names from the table above, and `StateBox` loading, empty
+and error states with the shared error copy (`Could not load the <thing>.` /
+`Reload the page to try again.`). Lists are newest first.
+
+### Flights (`/flights`)
+
+- Title `Flights`
+- Columns: `Start`, `Drone`, `Duration`, `Max height`, `Distance`, `Battery used`, `Delivery`, `End`.
+  `End` shows `Observed`, `Not observed` or `In flight`
+- Filters: `Drone`, `From`, `To`
+- Empty `No flights yet.`; filtered empty `No flights match these filters.`
+- Paging `Older flights`
+- Loading `Loading flights…`; error `Could not load the flights.`
+
+### Deliveries (`/deliveries`)
+
+- Title `Deliveries`
+- Columns: `Created`, `Items`, `Route`, `Status`, `Drone`, `Total time`
+- Filter: `Status`
+- Empty `No deliveries yet.`; filtered empty `No deliveries match this status.`
+- Paging `Older deliveries`
+- Loading `Loading deliveries…`; error `Could not load the deliveries.`
+
+### Delivery (`/deliveries/[id]`)
+
+- Title `Delivery <id>`, with the status as the tag and `Deleted` when the order has a deletion time
+- Panels: `Steps`, `Plan and flight`, `Route`, `Command steps`
+- Plan and flight rows: `Planned length`, `Flown distance`, `Planned time`, `Flight time`
+- No flight: `No flight is linked to this delivery yet.`
+- Failed or cancelled: `Reason` with the order's reason text
+- Not found: `Delivery not found`, `No delivery has the id <id>.`, `See all deliveries`
+
+### Log (`/log`)
+
+- Title `Log`
+- Columns: `Time`, `Drone`, `Kind`, `Severity`, `Message`
+- Kinds: `Message`, `Command`
+- Filters: `Drone`, `Severity`, `From`, `To`; severity options `All`, `Warning and worse`, `Critical and worse`
+- Empty `No log entries yet.`; filtered empty `No log entries match these filters.`
+- Paging `Older entries`
+- Loading `Loading the log…`; error `Could not load the log.`
+
+### Drone (`/drones/[id]`)
+
+- Title: the drone id, with `LiveStatus` beside it
+- Panels: `Position`, `Battery`, `GPS`, `Pilot radio`, `Telemetry radio`, `Trip`, `Recent messages`
+- Link to the open flight: `See the open flight`
+- Live states as on the fleet card (`Loading live data…`, `Live data unavailable.`)
+- Not found: `Drone not found`, `No drone has the id <id>.`, `See the fleet`
+
+## Approved choices
+
+Approved by Tanner as drawn:
+
+1. Times in UTC.
+2. Offline drone card shows the last reported values greyed, with `Values from the last update.`
+3. Summary fields with no value show `—`.
+4. Telemetry radio as two stacked plots (margin, noise floor), ground solid red, air dashed dark mustard.
+5. Pad ids (`qfc`, `uplace`) shown raw.
+6. Timeline lane label `Msgs`.

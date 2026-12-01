@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
-import { accessDecision, isLocalHost, verifyAccess } from "../src/server/access.ts";
+import { accessDecision, isLocalHost, readAccessConfig, verifyAccess } from "../src/server/access.ts";
 
 const CFG = { teamDomain: "https://team.example", audience: "aud-1" };
 const pair = await generateKeyPair("RS256");
@@ -54,6 +54,40 @@ test("a token with algorithm HS256 gives null", async () => {
 		.setExpirationTime("5m")
 		.sign(new TextEncoder().encode("0123456789abcdef0123456789abcdef"));
 	assert.equal(await verifyAccess(hs, CFG, keys), null);
+});
+
+test("a token without an expiry gives null", async () => {
+	const noExp = await new SignJWT({ email: "a@example.com" })
+		.setProtectedHeader({ alg: "RS256" })
+		.setIssuer(CFG.teamDomain)
+		.setAudience(CFG.audience)
+		.sign(pair.privateKey);
+	assert.equal(await verifyAccess(noExp, CFG, keys), null);
+});
+
+test("a validly signed token under another RSA algorithm gives null", async () => {
+	for (const alg of ["PS256", "RS512"]) {
+		const other = await generateKeyPair(alg);
+		const trusted = createLocalJWKSet({ keys: [await exportJWK(other.publicKey)] });
+		const t = await new SignJWT({ email: "a@example.com" })
+			.setProtectedHeader({ alg })
+			.setIssuer(CFG.teamDomain)
+			.setAudience(CFG.audience)
+			.setExpirationTime("5m")
+			.sign(other.privateKey);
+		assert.equal(await verifyAccess(t, CFG, trusted), null);
+	}
+});
+
+test("the settings are validated where they are read", () => {
+	assert.deepEqual(readAccessConfig("https://team.example", "aud-1"), CFG);
+	assert.deepEqual(readAccessConfig("https://team.example/", "aud-1"), CFG);
+	assert.equal(readAccessConfig(undefined, "aud-1"), null);
+	assert.equal(readAccessConfig("https://team.example", undefined), null);
+	assert.equal(readAccessConfig("", "aud-1"), null);
+	assert.equal(readAccessConfig("https://team.example", ""), null);
+	assert.equal(readAccessConfig("team.example", "aud-1"), null);
+	assert.equal(readAccessConfig("http://team.example", "aud-1"), null);
 });
 
 test("the decision fails closed", async () => {

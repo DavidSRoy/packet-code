@@ -26,7 +26,7 @@ What passed:
 
 ## Request check
 
-`src/proxy.ts` (exporting `proxy`) runs under OpenNext in the production preview build, for pages and route handlers. With `x-spike-deny: 1`, `/api/spike` and `/` both answered 403, and a plain request answered 200. No custom Worker entry is needed. The build log shows it as "Bundling Node.js middleware", so `proxy.ts` runs on the Node runtime.
+`src/proxy.ts` (exporting `proxy`) runs on the Node runtime under OpenNext, for pages and route handlers alike, with no path exclusions. It verifies the Cloudflare Access token in the `Cf-Access-Jwt-Assertion` header on every request. Local host names (`localhost`, `127.0.0.1`, `[::1]`) are allowed without a token. Anything else gets 403 `Forbidden` when the token is missing or invalid, or when `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is missing or invalid. No header turns the check off.
 
 Host name: with `curl -H "Host: dash.example" http://127.0.0.1:8788/...`, `new URL(request.url).host` in a route handler is `dash.example`. Without the header it is `localhost:8788`. So an end-to-end check can present a non-local host name.
 This was measured in a route handler, not inside `proxy.ts` itself.

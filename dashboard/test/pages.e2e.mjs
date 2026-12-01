@@ -28,16 +28,17 @@ function withHost(host, path) {
 	});
 }
 
-const r = await page("/api/spike");
-const j = JSON.parse(r.text);
-check("dashboard reads the shared D1", r.status === 200 && j.flights >= 1 && j.orders >= 1);
-check("dashboard reaches the telemetry Worker", j.live.drone_id === "mock-v0" && typeof j.live.online === "boolean");
+const live = await page("/api/live/mock-v0");
+check("the live route answers with the mock drone's state", live.status === 200 && JSON.parse(live.text).drone_id === "mock-v0");
+check("the live response does not contain the read token", !live.text.includes("dev-read-token"));
+const badLive = await page("/api/live/BAD_ID");
+check("a bad drone id gives 400", badLive.status === 400);
 
 const denied = await withHost("dash.example", "/");
 check("a non-local host without a token gets 403 Forbidden", denied.status === 403 && denied.text === "Forbidden" && denied.cache === "no-store");
-const deniedRoute = await withHost("dash.example", "/api/spike");
+const deniedRoute = await withHost("dash.example", "/api/live/mock-v0");
 check("a route handler is checked too", deniedRoute.status === 403 && deniedRoute.text === "Forbidden");
-const spoof = await fetch(BASE + "/api/spike", { headers: { "x-spike-deny": "1" } });
+const spoof = await fetch(BASE + "/api/live/mock-v0", { headers: { "x-spike-deny": "1" } });
 check("no header switches the check", spoof.status === 200);
 
 process.exit(failed);

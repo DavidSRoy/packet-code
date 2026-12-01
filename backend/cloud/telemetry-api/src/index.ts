@@ -40,7 +40,7 @@
  * Orders are global (one Durable Object for all orders), not per-drone. Status:
  * placed -> accepted -> picked_up -> loaded -> in_flight -> delivered, plus
  * failed / cancelled. Dispatch files the whole flight plan on accept and
- * releases it as a goto command on loaded; reads mirror the trip progress.
+ * releases it as a goto command on loaded; the trip's progress then moves it.
  *
  * Commands reach the drone through the laptop: the reply to each telemetry
  * POST carries the next queued command. The laptop answers in a later POST
@@ -53,10 +53,18 @@
  * The box pose (box_camera) is telemetry: it also comes over the radio.
  */
 import { DurableObject } from "cloudflare:workers";
+import { cleanRadio } from "./history/sample.ts";
+import type { Radio } from "./history/sample.ts";
+import { armHistoryAlarm, ensureDroneHistory, ensureMessageSync, lastCommandEventSeq, recordCommandEvent, recordSample, rememberDroneId, runHistoryAlarm } from "./history/drone-history.ts";
+import { KEEP_MS, d1Sink } from "./history/sink.ts";
+import { applyCommandStatus, armOrderAlarm, ensureOrderHistory, filedPlan, logOrderEvent, runOrderAlarm, trailOrder } from "./history/order-history.ts";
+import { ORDER_NEXT, ORDER_STATUS } from "./orders-rules.ts";
+import type { OrderStatus } from "./orders-rules.ts";
 
 export interface Env {
   DRONE: DurableObjectNamespace<DroneState>;
   ORDERS: DurableObjectNamespace<Orders>;
+  HISTORY: D1Database;
   INGEST_TOKEN: string;
   READ_TOKEN: string;
   COMMAND_TOKEN: string;
@@ -144,6 +152,7 @@ export interface Telemetry {
   home_lat?: number | null; home_lon?: number | null;
   autonomy?: Autonomy | null;
   acks?: Ack[];
+  radio?: Radio | null;
 }
 
 interface Stored { t: Telemetry; received_at: number }
@@ -210,6 +219,7 @@ function cleanTelemetry(body: unknown): Telemetry | string {
         .slice(-20).map(m => ({ ts: m.ts, sev: typeof m.sev === "number" ? m.sev : 6, text: m.text.slice(0, 200) }))
     : [];
   out.autonomy = cleanAutonomy(b.autonomy);
+  out.radio = cleanRadio(b.radio);
   out.acks = Array.isArray(b.acks)
     ? b.acks.filter((a): a is Ack => !!a && typeof a === "object" && typeof (a as Ack).id === "string")
         .slice(0, 10).map(a => ({ id: a.id.slice(0, 40), status: a.status === "accepted" ? "accepted" : "rejected",
@@ -339,6 +349,7 @@ function toState(id: string, s: Stored | null, now: number) {
     laptop: t.laptop ?? null,
     flyto: t.flyto ?? null,
     autonomy: toAutonomy(t.autonomy, t.recording),
+    telemetry_radio: t.radio ?? null,
   };
 }
 
@@ -411,7 +422,7 @@ function commandOut(c: CommandRow) {
 
 export class DroneState extends DurableObject<Env> {
   private latest: Stored | null = null;
-  private inserts = 0;
+  private alarms = 0;
   private gop: ArrayBuffer[] = [];            // frame records from the last keyframe, memory only (best effort)
   private gopBytes = 0;
   private frameAt: number | null = null;
@@ -420,15 +431,14 @@ export class DroneState extends DurableObject<Env> {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS latest (k INTEGER PRIMARY KEY CHECK (k = 1), json TEXT NOT NULL)`);
-      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS track (
-        received_at INTEGER PRIMARY KEY, lat REAL, lon REAL, alt_msl REAL, height REAL,
-        vn REAL, ve REAL, vd REAL, hdg REAL, mode TEXT, armed INTEGER, batt_v REAL)`);
+      ensureDroneHistory(ctx.storage.sql);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS messages (
         ts INTEGER NOT NULL, sev INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (ts, text))`);
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS commands (
         id TEXT PRIMARY KEY, action TEXT NOT NULL, pad TEXT, status TEXT NOT NULL, reason TEXT,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
       try { ctx.storage.sql.exec("ALTER TABLE commands ADD COLUMN args TEXT"); } catch { /* already there */ }
+      ensureMessageSync(ctx.storage.sql);
       // Files from the laptop (radio snapshot, routes, airspace map): the latest of each, in chunks
       // (a SQLite value is at most 2 MB).
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS blob_chunks (
@@ -494,6 +504,7 @@ export class DroneState extends DurableObject<Env> {
   private setStatus(cid: string, status: string, reason: string | null, now: number) {
     this.ctx.storage.sql.exec("UPDATE commands SET status = ?, reason = ?, updated_at = ? WHERE id = ?",
       status, reason, now, cid);
+    recordCommandEvent(this.ctx.storage.sql, cid, now);
   }
 
   /** Commands: apply the laptop's acks and trip state; return the next queued command, if any. */
@@ -514,8 +525,8 @@ export class DroneState extends DurableObject<Env> {
       if (st && row && row.status !== st && !["rejected", "superseded", "expired"].includes(row.status))
         this.setStatus(f.cmd_id, st, typeof f.reason === "string" ? f.reason.slice(0, 200) : null, now);
     }
-    sql.exec("UPDATE commands SET status = 'expired', reason = 'the laptop did not pick it up', updated_at = ? " +
-             "WHERE status = 'queued' AND created_at < ?", now, now - COMMAND_EXPIRE_MS);
+    for (const e of sql.exec<{ id: string }>("SELECT id FROM commands WHERE status = 'queued' AND created_at < ?", now - COMMAND_EXPIRE_MS).toArray())
+      this.setStatus(e.id, "expired", "the laptop did not pick it up", now);
     const next = sql.exec<CommandRow>("SELECT * FROM commands WHERE status = 'queued' ORDER BY created_at LIMIT 1").toArray()[0];
     if (!next) return null;
     this.setStatus(next.id, "delivered", null, now);
@@ -529,11 +540,14 @@ export class DroneState extends DurableObject<Env> {
       return { error: "drone offline: no data from the laptop, or the laptop has no link to the drone", status: 409 };
     const sql = this.ctx.storage.sql;
     // a newer command replaces one the laptop has not picked up yet
-    sql.exec("UPDATE commands SET status = 'superseded', updated_at = ? WHERE status = 'queued'", now);
+    for (const q of sql.exec<{ id: string }>("SELECT id FROM commands WHERE status = 'queued'").toArray())
+      this.setStatus(q.id, "superseded", null, now);
     const cid = `cmd_${now.toString(36)}${crypto.randomUUID().slice(0, 6)}`;
     sql.exec("INSERT INTO commands (id, action, pad, status, reason, created_at, updated_at, args) VALUES (?,?,?,?,?,?,?,?)",
       cid, action, pad, "queued", null, now, now, args ? JSON.stringify(args) : null);
+    recordCommandEvent(sql, cid, now);
     sql.exec("DELETE FROM commands WHERE created_at < ?", now - TRACK_KEEP_MS);
+    await this.ctx.storage.setAlarm(Date.now());
     return { command: commandOut(sql.exec<CommandRow>("SELECT * FROM commands WHERE id = ?", cid).one()) };
   }
 
@@ -549,28 +563,33 @@ export class DroneState extends DurableObject<Env> {
 
   async ingest(id: string, t: Telemetry): Promise<{ id: string; action: string; pad: string | null; args: unknown } | null> {
     const now = Date.now();
+    const stepsBefore = lastCommandEventSeq(this.ctx.storage.sql, id);
     const next = this.exchange(t, now);
+    const isStatusChanged = lastCommandEventSeq(this.ctx.storage.sql, id) !== stepsBefore;
     delete t.acks;
     const sql0 = this.ctx.storage.sql;
-    for (const m of t.messages ?? []) sql0.exec("INSERT OR IGNORE INTO messages VALUES (?,?,?)", m.ts, m.sev, m.text);
-    if ((t.messages ?? []).length) sql0.exec("DELETE FROM messages WHERE ts < ?", now - TRACK_KEEP_MS);
+    for (const m of t.messages ?? []) sql0.exec("INSERT OR IGNORE INTO messages (ts, sev, text) VALUES (?,?,?)", m.ts, m.sev, m.text);
+    if ((t.messages ?? []).length) sql0.exec("DELETE FROM messages WHERE ts < ? AND synced = 1", now - TRACK_KEEP_MS);
     delete t.messages;
     const s: Stored = { t, received_at: now };
     const sql = this.ctx.storage.sql;
-    // persist first, then cache
+    // persist first, then cache, then the history (which never throws)
     sql.exec("INSERT OR REPLACE INTO latest (k, json) VALUES (1, ?)", JSON.stringify(s));
-    if (t.lat != null && t.lon != null && !(t.lat === 0 && t.lon === 0)) {
-      sql.exec(`INSERT OR REPLACE INTO track VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-        now, t.lat, t.lon, t.alt_msl ?? null, t.height ?? null, t.vn ?? null, t.ve ?? null, t.vd ?? null,
-        t.hdg ?? null, t.mode ?? null, t.armed ? 1 : 0, t.batt_v ?? null);
-      if (++this.inserts % 60 === 0) sql.exec("DELETE FROM track WHERE received_at < ?", now - TRACK_KEEP_MS);
-    }
     this.latest = s;
+    rememberDroneId(sql, id);
+    recordSample(sql, id, t, now);
     const msg = JSON.stringify({ type: "state", data: this.stateOf(id, now) });
     for (const ws of this.ctx.getWebSockets("state")) {
       try { ws.send(msg); } catch { /* socket closing */ }
     }
+    await armHistoryAlarm(this.ctx.storage, id, isStatusChanged, now);
     return next;
+  }
+
+  async alarm(): Promise<void> {
+    await runHistoryAlarm(this.ctx.storage, d1Sink(this.env.HISTORY), async (e) => {
+      await this.env.ORDERS.getByName("orders").onCommandStatus(e.command_id, e.status, e.reason, e.ts);
+    }, this.alarms++);
   }
 
   private recentMessages(n: number) {
@@ -642,8 +661,10 @@ export class DroneState extends DurableObject<Env> {
 
   async track(id: string, since: number, limit: number) {
     const rows = this.ctx.storage.sql.exec<Record<string, number | string | null>>(
-      `SELECT * FROM (SELECT * FROM track WHERE received_at >= ? ORDER BY received_at DESC LIMIT ?) ORDER BY received_at`,
-      since, limit).toArray();
+      `SELECT * FROM (SELECT ts AS received_at, lat, lon, alt_msl_m AS alt_msl, height_m AS height, vn_ms AS vn, ve_ms AS ve,
+         hdg_deg AS hdg, mode, armed FROM samples WHERE link = 1 AND lat IS NOT NULL AND ts >= ?
+         ORDER BY ts DESC LIMIT ?) ORDER BY received_at`,
+      Math.max(since, Date.now() - KEEP_MS), limit).toArray();
     return {
       drone_id: id,
       count: rows.length,
@@ -688,26 +709,10 @@ export class DroneState extends DurableObject<Env> {
 // POC auth is READ_TOKEN on every order endpoint (guest checkout, CORS-open);
 // operator auth is a follow-up, not a blocker.
 
-const ORDER_STATUS = ["placed", "accepted", "picked_up", "loaded", "in_flight",
-  "delivered", "failed", "cancelled"] as const;
-type OrderStatus = typeof ORDER_STATUS[number];
-
-/** Legal status moves. Terminal states (delivered, failed, cancelled) have no exits. */
-const ORDER_NEXT: Record<OrderStatus, OrderStatus[]> = {
-  placed: ["accepted", "cancelled"],
-  accepted: ["picked_up", "failed", "cancelled"],
-  picked_up: ["loaded", "failed", "cancelled"],
-  loaded: ["in_flight", "failed", "cancelled"],
-  in_flight: ["delivered", "failed"],
-  delivered: [],
-  failed: [],
-  cancelled: [],
-};
-
 const ORDER_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ITEMS_MAX = 20;
 
-type OrderRow = {
+export type OrderRow = {
   id: string; status: string; items: string; pickup: string; dropoff: string;
   drone_id: string | null; command_id: string | null; reason: string | null;
   created_at: number; updated_at: number;
@@ -767,7 +772,12 @@ export class Orders extends DurableObject<Env> {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS flight_plans (
         order_id TEXT PRIMARY KEY, plan TEXT NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+      ensureOrderHistory(ctx.storage.sql);
     });
+  }
+
+  async alarm(): Promise<void> {
+    await runOrderAlarm(this.ctx.storage, d1Sink(this.env.HISTORY));
   }
 
   async create(items: { name: string; qty: number }[], pickup: string, dropoff: string) {
@@ -777,13 +787,12 @@ export class Orders extends DurableObject<Env> {
     sql.exec("INSERT INTO orders (id, status, items, pickup, dropoff, drone_id, command_id, reason, " +
              "created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
       id, "placed", JSON.stringify(items), pickup, dropoff, null, null, null, now, now);
+    await trailOrder(this.ctx.storage, id, "api");
     return orderOut(sql.exec<OrderRow>("SELECT * FROM orders WHERE id = ?", id).one(), null);
   }
 
   private planOf(id: string): FlightPlan | null {
-    const r = this.ctx.storage.sql.exec<{ plan: string }>(
-      "SELECT plan FROM flight_plans WHERE order_id = ?", id).toArray()[0];
-    return r ? JSON.parse(r.plan) as FlightPlan : null;
+    return filedPlan(this.ctx.storage.sql, id);
   }
 
   async get(id: string) {
@@ -803,12 +812,14 @@ export class Orders extends DurableObject<Env> {
   async putFlightPlan(orderId: string, plan: FlightPlan) {
     this.ctx.storage.sql.exec("INSERT OR REPLACE INTO flight_plans (order_id, plan, created_at, updated_at) " +
                              "VALUES (?,?,?,?)", orderId, JSON.stringify(plan), Date.now(), Date.now());
+    await trailOrder(this.ctx.storage, orderId, "dispatch");
   }
 
   /** Release: attach the filed plan's trip command, clearing any deferral. Dispatch-owned. */
   async linkCommand(id: string, commandId: string) {
     this.ctx.storage.sql.exec("UPDATE orders SET command_id = ?, reason = NULL, updated_at = ? WHERE id = ?",
       commandId, Date.now(), id);
+    await trailOrder(this.ctx.storage, id, "dispatch");
     return this.get(id);
   }
 
@@ -816,14 +827,13 @@ export class Orders extends DurableObject<Env> {
   async setReason(id: string, reason: string | null) {
     this.ctx.storage.sql.exec("UPDATE orders SET reason = ?, updated_at = ? WHERE id = ?",
       reason, Date.now(), id);
+    await trailOrder(this.ctx.storage, id, "dispatch");
     return this.get(id);
   }
 
-  /** Command-mirror writes; the caller guarantees a legal move. */
-  async setStatus(id: string, status: OrderStatus, reason: string | null) {
-    this.ctx.storage.sql.exec("UPDATE orders SET status = ?, reason = ?, updated_at = ? WHERE id = ?",
-      status, reason, Date.now(), id);
-    return this.get(id);
+  /** A trip command changed status: the drone object forwards each step here. */
+  async onCommandStatus(commandId: string, cmdStatus: string, reason: string | null, ts: number): Promise<void> {
+    await applyCommandStatus(this.ctx.storage, commandId, cmdStatus, reason, ts);
   }
 
   /** Advance status (validated against ORDER_NEXT) and/or assign a drone. command_id is dispatch-owned. */
@@ -857,6 +867,7 @@ export class Orders extends DurableObject<Env> {
     const now = Date.now();
     sql.exec("UPDATE orders SET status = ?, drone_id = ?, reason = ?, updated_at = ? WHERE id = ?",
       status, drone, reason, now, id);
+    await trailOrder(this.ctx.storage, id, "api");
     return { order: orderOut(sql.exec<OrderRow>("SELECT * FROM orders WHERE id = ?", id).one(), this.planOf(id)) };
   }
 
@@ -867,7 +878,9 @@ export class Orders extends DurableObject<Env> {
     if (!row) return { error: "no such order", status: 404 };
     if (ORDER_NEXT[row.status as OrderStatus].length !== 0)
       return { error: `cannot delete a ${row.status} order (cancel it first)`, status: 400 };
+    logOrderEvent(sql, row, this.planOf(id), "api", Date.now(), true);
     sql.exec("DELETE FROM orders WHERE id = ?", id);
+    await armOrderAlarm(this.ctx.storage);
     return { ok: true };
   }
 }
@@ -938,33 +951,6 @@ async function dispatch(env: Env, id: string): Promise<OrderOut | null> {
     return (await orders.linkCommand(id, (r.command as { id: string }).id)) ?? planned;
   }
   return planned;
-}
-
-/** Map a trip command status onto the order machine. Null = still with dispatch/operator. */
-function mirrorTarget(cmdStatus: string): OrderStatus | null {
-  switch (cmdStatus) {
-    case "in_progress": case "holding": case "returning": return "in_flight";
-    case "done": return "delivered";
-    case "failed": case "rejected": case "expired": case "superseded": return "failed";
-    case "stopped_by_pilot": return "failed";
-    default: return null;   // queued, delivered, accepted: the trip has not started
-  }
-}
-
-/** Fold the trip command's progress into the order on read. Writes only legal moves. */
-async function mirrorOrder(env: Env, o: OrderOut): Promise<OrderOut> {
-  if (!o.command_id || !o.drone_id) return o;
-  if (ORDER_NEXT[o.status as OrderStatus].length === 0) return o;
-  let cmd: Awaited<ReturnType<DroneState["getCommand"]>>;
-  try {
-    cmd = await env.DRONE.getByName(o.drone_id).getCommand(o.command_id);
-  } catch { return o; }
-  if (!cmd) return o;
-  const target = mirrorTarget(cmd.status);
-  if (!target || target === o.status) return o;
-  if (!ORDER_NEXT[o.status as OrderStatus].includes(target)) return o;
-  const reason = target === "failed" ? (cmd.reason ?? o.reason ?? "trip failed") : o.reason;
-  return (await env.ORDERS.getByName("orders").setStatus(o.id, target, reason)) ?? o;
 }
 
 /* ---------------- router ---------------- */
@@ -1040,13 +1026,13 @@ export default {
           return error(400, `status must be one of ${ORDER_STATUS.join(", ")}`);
         const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 100) || 100, 1), 500);
         const found = await orders.list(st, limit);
-        return json({ orders: await Promise.all(found.map((o) => mirrorOrder(env, o))) });
+        return json({ orders: found });
       }
       if (parts.length === 3 && ORDER_ID.test(parts[2])) {
         const oid = parts[2];
         if (request.method === "GET") {
           const o = await orders.get(oid);
-          return o ? json(await mirrorOrder(env, o)) : error(404, "no such order");
+          return o ? json(o) : error(404, "no such order");
         }
         if (request.method === "PATCH") {
           let b: Record<string, unknown>;
@@ -1058,7 +1044,7 @@ export default {
           // the same status to retry after fixing a dispatch-deferred reason.
           if (b.status === "accepted" || order.status === "loaded")
             order = (await dispatch(env, oid)) ?? order;
-          return json(await mirrorOrder(env, order));
+          return json(order);
         }
         if (request.method === "DELETE") {
           const r = await orders.remove(oid);

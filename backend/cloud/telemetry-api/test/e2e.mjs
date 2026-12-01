@@ -226,11 +226,17 @@ j = await r.json();
 check("dispatch goto queued for drone", j.commands.some(c => c.id === DCMD && c.action === "goto" && c.pad === "uplace"));
 
 r = await post(`/v1/drones/${D1}/telemetry`, dTel({ state: "enroute", cmd_id: DCMD }));
-r = await get(`/v1/orders/${DORD}`);
-check("dispatch trip mirrors to in_flight", (await r.json()).status === "in_flight");
+const orderIs = async (status) => {
+  const end = Date.now() + 5000;
+  while (Date.now() < end) {
+    if ((await (await get(`/v1/orders/${DORD}`)).json()).status === status) return true;
+    await new Promise((res) => setTimeout(res, 200));
+  }
+  return false;
+};
+check("dispatch trip moves the order to in_flight", await orderIs("in_flight"));
 r = await post(`/v1/drones/${D1}/telemetry`, dTel({ state: "arrived", cmd_id: DCMD }));
-r = await get(`/v1/orders/${DORD}`);
-check("dispatch trip mirrors to delivered", (await r.json()).status === "delivered");
+check("dispatch trip moves the order to delivered", await orderIs("delivered"));
 
 r = await post(`/v1/orders`, { items: [item], pickup: "qfc", dropoff: "nowhere" }, RD);
 const NOROUTE = (await r.json()).id;

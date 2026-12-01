@@ -89,6 +89,7 @@ How the laptop filters `position` (ground_control/gps_guard.py): on the ground, 
 |---|---|
 | `pilot_radio` | The pilot's RC link. `kill_switch_on` is the SD switch (motor stop). `backend_switch_on` is the SA switch (backend trips allowed). |
 | `fence` | The FC geofence: on or off, and the circle radius. |
+| `telemetry_radio` | The telemetry radio link as the laptop measures it: `gnd_db` and `air_db` (signal over noise, dB), `gnd_noise` and `air_noise` (noise floor, dBm), `rxerrors` (receive errors) and `age_s` (age of the reading). `null` when the laptop sends none. |
 | `box_camera` | The full box camera telemetry. See below. |
 | `camera` | Status of the best-effort camera frames. See below. |
 | `radio_snapshot` | The last box camera picture that came over the telemetry radio: `available`, `frame`, `captured_at`, `age_s`, `bytes`, `content_type`, `url` (`GET` it), and `radio` (the snapshot link: `state` `wifi` / `on` / `telemetry first`, `rate_pps`, `loss_pct`, `period_s`, `rx_bps`, the frame being received). |
@@ -132,6 +133,7 @@ Any battery field can be `null` when the drone does not send it.
 ### `GET /v1/drones/packet-v0/track?since=<ms or ISO time>&limit=<n>`
 
 - The track is kept for 24 h, with about 1 point each second.
+- Points come only from POSTs where the laptop has a drone link.
 - The default is the last hour. `limit` is 1–20000, default 3600.
 - You get the newest points, oldest first.
 
@@ -201,7 +203,7 @@ No new endpoints: dispatch runs inside `PATCH /v1/orders/<id>`.
 
 1. **Accept files the plan.** When an order moves to `accepted` with a `drone_id`, dispatch checks the drone is online, backend control is on (SA switch), battery is at least 60%, the drone sits at the pickup pad, and an approved `pickup → dropoff` route exists in the laptop-uploaded routes. Then it files the whole flight plan (`from`, `to`, `route_path`, `length_m`, `est_time_s`) on the order. Any failed check keeps the order `accepted` with a `dispatch deferred: …` reason.
 2. **Loaded releases the trip.** When the order moves to `loaded` with a filed plan, dispatch issues `{"action": "goto", "pad": "<dropoff>"}` to the drone and links `command_id`.
-3. **Reads mirror the trip.** `GET` (one or list) folds the command status into the order: trip running → `in_flight`, `done` → `delivered`, `failed`/`rejected`/`expired`/`stopped_by_pilot` → `failed` with the command's reason. Only legal state-machine moves are written.
+3. **The trip moves the order.** Within about a second of each command status change, the drone forwards it to the order: trip running → `in_flight`, `done` → `delivered`, `failed`/`rejected`/`expired`/`stopped_by_pilot` → `failed` with the command's reason. Only legal state-machine moves are written, and the step is stamped with the time the command changed. `GET` (one or list) returns the stored order and writes nothing.
 
 Accepting without a drone is `400`. Auto-retry, multi-drone choice, and reassignment of stuck deliveries are follow-ups.
 
@@ -313,6 +315,7 @@ Env overrides: `API`, `DRONE_ID`, `INGEST_TOKEN` (mock), `API`, `READ_TOKEN`, `D
 ```bash
 npm install
 npm run check          # type check
+npm run db:local       # create or update the local history database (run before dev)
 npm run dev            # local at http://127.0.0.1:8787, tokens from .dev.vars
 npm test               # end-to-end test against npm run dev
 ```
@@ -325,34 +328,49 @@ READ_TOKEN=dev-read-token
 COMMAND_TOKEN=dev-command-token
 ```
 
+### The history database
+
+The Worker keeps a permanent history in a D1 database named `packet-history` (binding `HISTORY`): samples, flights, messages, command steps, orders and order steps. The Durable Object copies its rows to D1 in the background, so the history tables are filled a few seconds behind the live data. A failed copy never affects the telemetry POST. The rows wait in the Durable Object and are copied again later. `/track` and `/messages` still read the 24 h window from the Durable Object.
+
 ### Deploy (Cloudflare Workers Builds, from GitHub)
 
-Each push to `main` deploys the Worker. Set it up one time in the Cloudflare dashboard:
+The Worker deploys from this repository, branch `master`, root directory `backend/cloud/telemetry-api`. These are instructions. The Worker is not deployed yet. Only the empty database exists.
 
-1. **Workers & Pages** → **Create application** → **GitHub**. Authorize the Cloudflare GitHub app for `sanjanas18/packethw`. The repo owner, or a repo admin, must approve this.
-2. Select the `packethw` repository and set these build settings:
+The account must be on the **Workers Paid** plan. The free plan allows 100,000 rows written per day. That limit would stop the Durable Object's writes, including the live state.
+
+Set it up one time:
+
+1. The D1 database `packet-history` exists. Its `database_id` is in `wrangler.jsonc`, under `d1_databases`. It has no tables until step 3 applies the migrations.
+2. To deploy to a different account, create a database there with `npx wrangler d1 create packet-history` and put the `database_id` it prints in `wrangler.jsonc`.
+3. Apply the migrations: `npx wrangler d1 migrations apply packet-history --remote`. Do this before you deploy the Worker that writes to it.
+4. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → **GitHub**. Authorize the Cloudflare GitHub app for this repository. The repo owner, or a repo admin, must approve this.
+5. Select this repository and set these build settings:
 
    | Field | Value |
    |---|---|
    | Project / Worker name | `packet-telemetry`. It must be the same as `name` in `wrangler.jsonc`, or the build fails. |
-   | Git branch | `main` |
-   | Root directory | `cloud/telemetry-api` |
+   | Git branch | `master` |
+   | Root directory | `backend/cloud/telemetry-api` |
    | Build command | empty |
    | Deploy command | `npx wrangler deploy` (default) |
-   | Build watch paths, if shown | include `cloud/telemetry-api/*`, so changes to other folders do not redeploy |
+   | Build watch paths, if shown | include `backend/cloud/telemetry-api/*`, so changes to other folders do not redeploy |
 
-3. Select **Save and Deploy**.
-4. Go to the Worker → **Settings** → **Variables & Secrets**. Add three values of type **Secret**:
+6. Select **Save and Deploy**.
+7. Go to the Worker → **Settings** → **Variables & Secrets**. Add three values of type **Secret**:
    - `INGEST_TOKEN`: a long random string. The laptop uses it.
    - `READ_TOKEN`: a different long random string. Give it to the app team.
    - `COMMAND_TOKEN`: a third long random string. Give it only to the backend service that sends trip commands.
 
    Do not put these in **Build variables and secrets**. Those values exist only during the build, not when the Worker runs. Until you set the secrets, every request gets `401`.
-5. Check the deploy: `curl https://packet-telemetry.<account>.workers.dev/v1/health`
+8. Check the deploy: `curl https://packet-telemetry.<account>.workers.dev/v1/health`
 
 To make a random token: `openssl rand -hex 32`
 
 Manual deploy, if you need it: `npx wrangler login`, then `npm run deploy`.
+
+### Cutover
+
+Point the laptop (`--cloud-url`) and the customer app at the new Worker only when no order is in progress. Nothing is moved from an old Worker. Its orders, flight plans and track stay behind.
 
 Then start the laptop server with the push on:
 

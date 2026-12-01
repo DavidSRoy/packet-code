@@ -7,7 +7,9 @@
     "deploy": "wrangler deploy",
     "types": "wrangler types",
     "check": "tsc --noEmit",
-    "test": "node test/e2e.mjs"
+    "test": "node test/e2e.mjs && node test/history.e2e.mjs",
+    "test:unit": "node --test test/unit/*.test.ts",
+    "db:local": "wrangler d1 migrations apply packet-history --local"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261022.1",

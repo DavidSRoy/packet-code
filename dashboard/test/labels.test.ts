@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flightPhase, flytoStateLabel, gpsQualityLabel, orderStatusLabel, severityName, tripStateLabel } from "../src/lib/labels.ts";
+import { ORDER_STATUS_CODES, flightPhase, flytoStateLabel, gpsQualityLabel, orderStatusLabel, severityName, tripStateLabel } from "../src/lib/labels.ts";
 
 test("trip states read as the approved words, unknown ones as sent", () => {
 	assert.deepEqual(
@@ -37,4 +37,8 @@ test("a flight is in flight, finished, or ended without being observed", () => {
 	assert.equal(flightPhase({ ended_at: null, end_observed: null }), "in_flight");
 	assert.equal(flightPhase({ ended_at: 90000, end_observed: 1 }), "finished");
 	assert.equal(flightPhase({ ended_at: 260000, end_observed: 0 }), "end_not_observed");
+});
+
+test("the status choices of the delivery filter follow the approved table", () => {
+	assert.deepEqual(ORDER_STATUS_CODES, ["placed", "accepted", "picked_up", "loaded", "in_flight", "delivered", "failed", "cancelled"]);
 });

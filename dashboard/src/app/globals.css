@@ -133,6 +133,17 @@
 		margin-right: auto;
 	}
 
+	/* On a phone the wordmark and the four links must fit down to 360 px beside the page margins. */
+	@media (max-width: 480px) {
+		.app-nav {
+			gap: 14px;
+		}
+
+		.app-nav .home {
+			font-size: 18px;
+		}
+	}
+
 	.navlink {
 		white-space: nowrap;
 		font-family: var(--font-display);
@@ -161,6 +172,15 @@
 		align-items: baseline;
 		gap: 8px 16px;
 		margin-bottom: 24px;
+	}
+
+	/* A title row with a block under it keeps the 24 px below the block, and 8 px between the two. */
+	.page-block {
+		margin-bottom: 24px;
+	}
+
+	.page-block .page-head {
+		margin-bottom: 8px;
 	}
 
 	.tag {
@@ -855,6 +875,23 @@
 		.flight-top {
 			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
 		}
+	}
+
+	/* Delivery page: the steps and the plan beside the route map, then the command steps. */
+	@media (min-width: 901px) {
+		.flight-top.is-delivery {
+			grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		}
+	}
+
+	/* The plan against the flight: two values a row. */
+	.sum.is-pair {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	/* Command steps: the time, then the sentence. */
+	.msgs.is-steps li {
+		grid-template-columns: 104px minmax(0, 1fr);
 	}
 
 	/* List filters: caps labels over the controls, on one row that wraps. */

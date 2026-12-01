@@ -90,4 +90,47 @@ check(
 const badFlight = await page("/flights/NOT_AN_ID");
 check("a malformed flight id is 404", badFlight.status === 404 && badFlight.text.includes("Flight not found"));
 
+const deliveries = await page("/deliveries");
+const deliveryLink = deliveries.text.match(/href="\/deliveries\/(ord_[^"]+)"/);
+check("the delivery log is 200 and links a delivery", deliveries.status === 200 && deliveryLink !== null);
+check(
+	"the delivery log has its title and columns",
+	deliveries.text.includes("<title>Deliveries</title>") && deliveries.text.includes("Total time") && deliveries.text.includes("Status"),
+);
+if (deliveryLink !== null) {
+	const delivery = await page(`/deliveries/${deliveryLink[1]}`);
+	check("the demo delivery's page is 200", delivery.status === 200 && delivery.text.includes(`Delivery ${deliveryLink[1]}`));
+	// The page streams its panels; the Steps panel is the one that holds the table.
+	const stepsPanel = (delivery.text.match(/<section class="panel" aria-label="Steps">[\s\S]*?<\/section>/g) ?? []).find((s) => s.includes("<table"));
+	const stepsText = (stepsPanel ?? "").replace(/<[^>]*>/g, " ");
+	const names = ["Placed", "Accepted", "Picked up", "Loaded", "In flight", "Delivered"];
+	const at = names.map((name) => stepsText.indexOf(name));
+	check(
+		"the Steps panel names the six steps in order, with Delivered last",
+		stepsPanel !== undefined && at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1])) && stepsText.lastIndexOf("Delivered") === at[5],
+	);
+	check(
+		"the delivery page has its panels",
+		["Plan and flight", "Route", "Command steps"].every((label) => delivery.text.includes(`aria-label="${label}"`)),
+	);
+}
+const cancelled = await page("/deliveries?status=cancelled");
+if (cancelled.text.includes('href="/deliveries/ord_')) {
+	check("the cancelled filter lists cancelled deliveries", cancelled.status === 200 && cancelled.text.includes("Total time"));
+} else {
+	check("a status with no deliveries says so", cancelled.status === 200 && cancelled.text.includes("No deliveries match this status."));
+}
+const unknownStatus = await page("/deliveries?status=constructor");
+check("an unreadable status is ignored", unknownStatus.status === 200 && !unknownStatus.text.includes("No deliveries match this status."));
+const noDelivery = await page("/deliveries/ord_nope");
+check(
+	"an unknown delivery is the deliveries segment's 404, titled Delivery not found",
+	noDelivery.status === 404 &&
+		noDelivery.text.includes("Delivery not found") &&
+		noDelivery.text.includes('<meta name="robots" content="noindex"/>') &&
+		noDelivery.text.includes('\\"DeliveryNotFound\\"'),
+);
+const badDelivery = await page("/deliveries/NOT_AN_ID");
+check("a malformed delivery id is 404", badDelivery.status === 404 && badDelivery.text.includes("Delivery not found"));
+
 process.exit(failed);

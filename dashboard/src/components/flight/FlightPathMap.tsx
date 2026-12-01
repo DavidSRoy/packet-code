@@ -19,8 +19,9 @@ export interface FlightPathData {
 }
 
 /** `flight`: the flight page's `Flown path` panel, with start, last position and gap labels.
- *  `drone`: the drone page's `Position` panel: live position, home and the flown path, unlabelled. */
-export type MapVariant = "flight" | "drone";
+ *  `drone`: the drone page's `Position` panel: live position, home and the flown path, unlabelled.
+ *  `delivery`: the delivery page's `Route` panel: the filed route and the flown path, unlabelled. */
+export type MapVariant = "flight" | "drone" | "delivery";
 
 interface Props {
 	state: Loadable<FlightPathData>;
@@ -41,9 +42,22 @@ interface Props {
 /** One shared empty path, so the scene keeps its identity across renders. */
 const NO_PATH: FlightPathData = { path: [], route: null };
 
-const PANEL_LABELS: Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position" };
+const PANEL_LABELS: Readonly<Record<MapVariant, string>> = { flight: "Flown path", drone: "Position", delivery: "Route" };
+
+// The delivery page words its panel states by the delivery, as its other panels do.
+const LOADING_TEXT: Readonly<Record<MapVariant, string>> = {
+	flight: "Loading the path…",
+	drone: "Loading the path…",
+	delivery: "Loading the delivery…",
+};
+const ERROR_TEXT: Readonly<Record<MapVariant, string>> = {
+	flight: "Could not load the flight path.",
+	drone: "Could not load the flight path.",
+	delivery: "Could not load the delivery.",
+};
 
 function emptyText(variant: MapVariant, isInFlight: boolean): string {
+	if (variant === "delivery") return "No route was filed for this delivery.";
 	if (variant === "drone") return "No position reported.";
 	return isInFlight ? "No positions recorded for this flight yet." : "No position was recorded for this flight.";
 }
@@ -79,7 +93,7 @@ export function FlightPathMap(props: Props) {
 	if (props.state.status === "loading") {
 		return (
 			<Panel label={label} aside={props.aside}>
-				<StateBox variant="loading" text="Loading the path…" />
+				<StateBox variant="loading" text={LOADING_TEXT[variant]} />
 				{props.children}
 			</Panel>
 		);
@@ -87,12 +101,14 @@ export function FlightPathMap(props: Props) {
 	if (view === null || (isPathFailed && view.live === null && view.home === null)) {
 		return (
 			<Panel label={label} aside={props.aside}>
-				<StateBox variant="error" text="Could not load the flight path." />
+				<StateBox variant="error" text={ERROR_TEXT[variant]} />
 				{props.children}
 			</Panel>
 		);
 	}
-	if (view.scene.runs.length === 0 && view.live === null) {
+	// A filed route alone is a map on the delivery page: the flight may not have started.
+	const hasRoute = variant === "delivery" && view.scene.route !== null;
+	if (view.scene.runs.length === 0 && view.live === null && !hasRoute) {
 		return (
 			<Panel label={label} aside={props.aside}>
 				<StateBox variant="empty" text={emptyText(variant, props.isInFlight)} />
@@ -104,7 +120,7 @@ export function FlightPathMap(props: Props) {
 		<Panel label={label} aside={props.aside}>
 			{isPathFailed ? (
 				<div className="mb-4">
-					<StateBox variant="error" text="Could not load the flight path." />
+					<StateBox variant="error" text={ERROR_TEXT[variant]} />
 				</div>
 			) : null}
 			<PathMap view={view} variant={variant} routeOrderId={data?.route?.orderId ?? null} />

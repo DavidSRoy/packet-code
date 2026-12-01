@@ -13,18 +13,30 @@ interface Props {
 
 function regionLabel(variant: MapVariant, hasRoute: boolean): string {
 	if (variant === "drone") return "Position, home and flown path";
+	if (variant === "delivery") return "Filed route and flown path";
 	return hasRoute ? "Flown path and filed route" : "Flown path";
 }
 
 /** The Leaflet map with its key. Mounted only when there is something to draw. */
 export function PathMap(props: Props) {
 	const { containerRef, hasFailed } = useLeafletMap(props.view);
-	if (hasFailed) return <StateBox variant="error" text="Could not load the flight path." />;
 	const isDrone = props.variant === "drone";
+	const isDelivery = props.variant === "delivery";
+	if (hasFailed) return <StateBox variant="error" text={isDelivery ? "Could not load the delivery." : "Could not load the flight path."} />;
+	// The flight page names the route by its order; the delivery page is that order, so it says `Filed route` and
+	// lists it before the path, in the order of the approved key.
+	const routeKey =
+		props.routeOrderId !== null && props.view.scene.route !== null ? (
+			<span className="key">
+				<i className="route" />
+				{isDelivery ? "Filed route" : `Filed route, ${props.routeOrderId}`}
+			</span>
+		) : null;
 	return (
 		<>
 			<div ref={containerRef} className="map" role="region" aria-label={regionLabel(props.variant, props.routeOrderId !== null)} />
 			<div className="legend">
+				{isDelivery ? routeKey : null}
 				{isDrone && props.view.live !== null ? (
 					<span className="key">
 						<i className="live" />
@@ -49,12 +61,7 @@ export function PathMap(props: Props) {
 						No position
 					</span>
 				) : null}
-				{props.routeOrderId !== null && props.view.scene.route !== null ? (
-					<span className="key">
-						<i className="route" />
-						Filed route, {props.routeOrderId}
-					</span>
-				) : null}
+				{isDelivery ? null : routeKey}
 			</div>
 		</>
 	);

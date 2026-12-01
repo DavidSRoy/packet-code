@@ -3,7 +3,7 @@
 
 /** The approved word for a sent code, or the code itself. Only the map's own keys count: a code such as
  *  `constructor` or `toString` must never resolve to an inherited object member. */
-function wordFor(words: Readonly<Record<string, string>>, code: string): string {
+export function wordFor(words: Readonly<Record<string, string>>, code: string): string {
 	return Object.hasOwn(words, code) ? words[code] : code;
 }
 
@@ -34,6 +34,9 @@ const ORDER_STATUSES: Readonly<Record<string, string>> = {
 	failed: "Failed",
 	cancelled: "Cancelled",
 };
+
+/** The order status codes, in the approved order, for a status choice. */
+export const ORDER_STATUS_CODES: readonly string[] = Object.keys(ORDER_STATUSES);
 
 export function orderStatusLabel(status: string): string {
 	return wordFor(ORDER_STATUSES, status);

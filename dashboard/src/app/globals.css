@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+	--color-red: #b4432f;
+	--color-ink: #111111;
+	--color-mustard: #d3a13f;
+	--color-white: #ffffff;
+}
+
+@theme inline {
+	--font-display: var(--font-libre-franklin), system-ui, sans-serif;
+	--font-body: var(--font-atkinson), system-ui, sans-serif;
+	--font-label: var(--font-barlow), "Arial Narrow", sans-serif;
+}
+
+:root {
+	color-scheme: light;
+}
+
+body {
+	background: var(--color-white);
+	color: var(--color-ink);
+	font-family: var(--font-body);
+	font-size: 17px;
+	line-height: 1.45;
+}

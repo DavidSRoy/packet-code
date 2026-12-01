@@ -1,0 +1,43 @@
+/**
+ * The Worker is "packet-dashboard", a read-only internal dashboard. It reads the
+ * packet-history D1 database that the telemetry Worker owns (so no migrations here)
+ * and calls the telemetry Worker over a service binding. Local only for now.
+ * Secrets: READ_TOKEN, set in .dev.vars locally.
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "packet-dashboard",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-10-19",
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	"preview_urls": false,
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".open-next/assets"
+	},
+	"services": [
+		{
+			// Self-reference service binding, the service name must match the worker name
+			// see https://opennext.js.org/cloudflare/caching
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "packet-dashboard"
+		},
+		{
+			"binding": "TELEMETRY",
+			"service": "packet-telemetry"
+		}
+	],
+	"observability": {
+		"enabled": true
+	},
+	"d1_databases": [
+		{
+			"binding": "HISTORY",
+			"database_name": "packet-history",
+			"database_id": "85266607-e383-4267-94c4-2f0ba091e99b"
+		}
+	]
+}

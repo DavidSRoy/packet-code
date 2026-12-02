@@ -47,7 +47,7 @@ export async function DeliveryDetail(props: Props) {
 					<Resolved value={path}>
 						{(state) => (
 							// The delivery map draws no time labels, so it needs no flight start.
-							<FlightPathMap variant="delivery" state={mapLoadable(state, (points) => ({ path: points, route }))} startedAt={0} isInFlight={false} />
+							<FlightPathMap variant="delivery" state={mapLoadable(state, (points) => ({ path: points, route }))} fallbackRoute={route} startedAt={0} isInFlight={false} />
 						)}
 					</Resolved>
 				</Suspense>

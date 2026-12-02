@@ -33,6 +33,8 @@ interface Props {
 	live?: { lat: number; lon: number; headingDeg: number | null } | null;
 	home?: { lat: number; lon: number } | null;
 	variant?: MapVariant;
+	/** Delivery page: the filed route to draw when the flown path could not be read. */
+	fallbackRoute?: FlightPathData["route"];
 	/** Shown at the right of the panel label. */
 	aside?: ReactNode;
 	/** Shown under the map and its key. */
@@ -67,8 +69,14 @@ function emptyText(variant: MapVariant, isInFlight: boolean): string {
 export function FlightPathMap(props: Props) {
 	const variant = props.variant ?? "flight";
 	const isPathFailed = props.state.status === "error";
-	// A failed path on the drone page still leaves the live position and home on the map, drawn over no path.
-	const data = props.state.status === "ready" ? props.state.data : variant === "drone" && isPathFailed ? NO_PATH : null;
+	const fallbackRoute = props.fallbackRoute ?? null;
+	const routeOnly = useMemo((): FlightPathData | null => (fallbackRoute === null ? null : { path: [], route: fallbackRoute }), [fallbackRoute]);
+	// A failed path on the drone page still leaves the live position and home on the map, drawn over no path;
+	// on the delivery page it leaves the filed route.
+	let data: FlightPathData | null = null;
+	if (props.state.status === "ready") data = props.state.data;
+	else if (variant === "drone" && isPathFailed) data = NO_PATH;
+	else if (variant === "delivery" && isPathFailed) data = routeOnly;
 	const liveLat = props.live?.lat ?? null;
 	const liveLon = props.live?.lon ?? null;
 	const heading = props.live?.headingDeg ?? null;
@@ -98,7 +106,7 @@ export function FlightPathMap(props: Props) {
 			</Panel>
 		);
 	}
-	if (view === null || (isPathFailed && view.live === null && view.home === null)) {
+	if (view === null || (isPathFailed && view.live === null && view.home === null && view.scene.route === null)) {
 		return (
 			<Panel label={label} aside={props.aside}>
 				<StateBox variant="error" text={ERROR_TEXT[variant]} />
@@ -120,7 +128,8 @@ export function FlightPathMap(props: Props) {
 		<Panel label={label} aside={props.aside}>
 			{isPathFailed ? (
 				<div className="mb-4">
-					<StateBox variant="error" text={ERROR_TEXT[variant]} />
+					{/* The delivery's other panels say `the delivery`; this one is the path alone, with the route drawn. */}
+					<StateBox variant="error" text={ERROR_TEXT.flight} />
 				</div>
 			) : null}
 			<PathMap view={view} variant={variant} routeOrderId={data?.route?.orderId ?? null} />

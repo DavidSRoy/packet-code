@@ -12,28 +12,34 @@ interface Props {
 	isFiltered: boolean;
 }
 
-const COLUMNS: readonly Column<DeliveryListRow>[] = [
+/** A list row with its cell text, computed once. */
+interface Row {
+	delivery: DeliveryListRow;
+	cells: ReturnType<typeof deliveryCells>;
+}
+
+const COLUMNS: readonly Column<Row>[] = [
 	{
 		label: "Created",
-		render: (delivery) => <Link href={`/deliveries/${encodeURIComponent(delivery.id)}`}>{deliveryCells(delivery).created}</Link>,
+		render: (row) => <Link href={`/deliveries/${encodeURIComponent(row.delivery.id)}`}>{row.cells.created}</Link>,
 	},
-	{ label: "Items", render: (delivery) => deliveryCells(delivery).items },
-	{ label: "Route", render: (delivery) => deliveryCells(delivery).route },
+	{ label: "Items", render: (row) => row.cells.items },
+	{ label: "Route", render: (row) => row.cells.route },
 	{
 		label: "Status",
-		render: (delivery) => (
+		render: (row) => (
 			<span className="inline-flex items-center gap-2">
-				{orderStatusLabel(delivery.status)}
-				{delivery.deleted_at === null ? null : <span className="tag">Deleted</span>}
+				{orderStatusLabel(row.delivery.status)}
+				{row.delivery.deleted_at === null ? null : <span className="tag">Deleted</span>}
 			</span>
 		),
 	},
 	{
 		label: "Drone",
-		render: (delivery) =>
-			delivery.drone_id === null ? "—" : <Link href={`/drones/${encodeURIComponent(delivery.drone_id)}`}>{delivery.drone_id}</Link>,
+		render: (row) =>
+			row.delivery.drone_id === null ? "—" : <Link href={`/drones/${encodeURIComponent(row.delivery.drone_id)}`}>{row.delivery.drone_id}</Link>,
 	},
-	{ label: "Total time", isNumeric: true, render: (delivery) => deliveryCells(delivery).totalTime },
+	{ label: "Total time", isNumeric: true, render: (row) => row.cells.totalTime },
 ];
 
 /** The delivery log, newest first, with `Older deliveries` when there is another page. The link keeps the filter. */
@@ -44,8 +50,8 @@ export function DeliveryTable(props: Props) {
 			<DataTable
 				label="Deliveries"
 				columns={COLUMNS}
-				state={mapLoadable(props.state, (data) => data.rows)}
-				rowKey={(delivery) => delivery.id}
+				state={mapLoadable(props.state, (data) => data.rows.map((delivery) => ({ delivery, cells: deliveryCells(delivery) })))}
+				rowKey={(row) => row.delivery.id}
 				messages={{
 					loading: "Loading deliveries…",
 					empty: props.isFiltered ? "No deliveries match this status." : "No deliveries yet.",

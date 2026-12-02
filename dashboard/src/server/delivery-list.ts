@@ -29,11 +29,15 @@ const ENDED_STATUSES: readonly string[] = ["delivered", "failed", "cancelled"];
 /** A delivery's list cells as text. `totalTime` is the time from the order being placed to its last step, once the
  *  order is delivered, failed or cancelled. */
 export function deliveryCells(row: DeliveryListRow) {
-	const hasEnded = ENDED_STATUSES.includes(row.status) && row.last_step_at !== null;
 	return {
 		created: `${formatDateUtc(row.created_at)}, ${formatClockUtc(row.created_at)} UTC`,
 		items: row.items.length === 0 ? MISSING : row.items.map((item) => `${item.qty} × ${item.name}`).join(", "),
 		route: `${row.pickup} → ${row.dropoff}`,
-		totalTime: hasEnded && row.last_step_at !== null ? formatDuration(Math.max(0, row.last_step_at - row.created_at) / 1000) : MISSING,
+		totalTime: totalTime(row),
 	};
+}
+
+function totalTime(row: DeliveryListRow): string {
+	if (!ENDED_STATUSES.includes(row.status) || row.last_step_at === null) return MISSING;
+	return formatDuration(Math.max(0, row.last_step_at - row.created_at) / 1000);
 }

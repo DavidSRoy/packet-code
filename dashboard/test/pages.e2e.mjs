@@ -114,12 +114,21 @@ if (deliveryLink !== null) {
 		["Plan and flight", "Route", "Command steps"].every((label) => delivery.text.includes(`aria-label="${label}"`)),
 	);
 }
-const cancelled = await page("/deliveries?status=cancelled");
-if (cancelled.text.includes('href="/deliveries/ord_')) {
-	check("the cancelled filter lists cancelled deliveries", cancelled.status === 200 && cancelled.text.includes("Total time"));
-} else {
-	check("a status with no deliveries says so", cancelled.status === 200 && cancelled.text.includes("No deliveries match this status."));
+if (deliveryLink !== null) {
+	// The row of the delivery linked first: a delivered order shows how long it took, as a duration.
+	const row = (deliveries.text.match(/<tr>(?:(?!<\/tr>)[\s\S])*<\/tr>/g) ?? []).find((r) => r.includes(`href="/deliveries/${deliveryLink[1]}"`));
+	const cells = (row ?? "").match(/<td[^>]*>[\s\S]*?<\/td>/g) ?? [];
+	const cellText = cells.map((c) => c.replace(/<[^>]*>/g, "").trim());
+	check(
+		"a delivered order's row shows its total time as a duration",
+		cellText.length === 6 && cellText[3].startsWith("Delivered") && /^\d+ (s|min|h)( \d+ (s|min))?$/.test(cellText[5]),
+	);
 }
+// A filter is set and nothing is older than 1 ms, so the list is empty by construction.
+const noneOlder = await page("/deliveries?status=delivered&before=1");
+check("a filter with no rows says so", noneOlder.status === 200 && noneOlder.text.includes("No deliveries match this status."));
+const cancelled = await page("/deliveries?status=cancelled");
+check("the cancelled filter is 200 and keeps the status chosen", cancelled.status === 200 && /<option value="cancelled"[^>]*selected/.test(cancelled.text));
 const unknownStatus = await page("/deliveries?status=constructor");
 check("an unreadable status is ignored", unknownStatus.status === 200 && !unknownStatus.text.includes("No deliveries match this status."));
 const noDelivery = await page("/deliveries/ord_nope");

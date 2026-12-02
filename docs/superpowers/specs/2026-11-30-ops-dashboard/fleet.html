@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Barlow+Condensed:wght@600&family=Libre+Franklin:wght@400;600&display=swap">
+<style>
+:root{
+  --white:#ffffff; --ink:#111111; --red:#b4432f; --mustard:#d3a13f;
+  --ink-2:#555555; --rule:#e4e4e1; --tint:#f5f5f3; --tint-2:#ececea;
+  --display:'Libre Franklin',system-ui,sans-serif;
+  --body:'Atkinson Hyperlegible Next',system-ui,sans-serif;
+  --label:'Barlow Condensed','Arial Narrow',sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,monospace;
+  --margin:clamp(20px,4vw,48px);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--white);color:var(--ink);font-family:var(--body);font-size:17px;line-height:24px}
+a{color:var(--ink);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+h1{font-family:var(--display);font-weight:600;font-size:30px;line-height:33px;margin:0}
+h2{font-family:var(--display);font-weight:600;font-size:20px;line-height:26px;margin:0}
+p{margin:0}
+.lbl{font-family:var(--label);font-weight:600;font-size:13px;line-height:16px;letter-spacing:.1em;text-transform:uppercase}
+.cap{font-size:13px;line-height:18px;color:var(--ink-2)}
+.small{font-size:15px;line-height:20px}
+.num{font-variant-numeric:tabular-nums}
+.pad{padding-left:var(--margin);padding-right:var(--margin)}
+.band{height:8px;background:var(--ink)}
+nav{display:flex;align-items:center;gap:24px;height:56px;max-width:1344px;margin:0 auto}
+nav .home{font-family:var(--display);font-weight:600;font-size:20px;text-decoration:none;margin-right:auto}
+.navlink{white-space:nowrap;font-family:var(--display);font-weight:600;font-size:15px;text-decoration:none;padding:12px 0}
+.navlink[aria-current="page"]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
+main{max-width:calc(1344px + 2 * var(--margin));margin:0 auto;padding-top:24px;padding-bottom:64px}
+.tag{display:inline-block;background:var(--mustard);color:var(--ink);font-family:var(--label);font-weight:600;font-size:13px;line-height:16px;letter-spacing:.1em;text-transform:uppercase;padding:4px 8px;border-radius:2px;white-space:nowrap}
+.panel{border-top:1.5px solid var(--ink);padding-top:12px;min-width:0}
+.panel>.lbl{display:block;margin-bottom:12px}
+.muted{color:var(--ink-2)}
+.state{display:flex;flex-direction:column;gap:8px;padding:16px;background:var(--tint);border-radius:4px}
+.state.err{background:#fbefec}
+.state b{font-weight:700}
+.icon{width:16px;height:16px;flex:none;vertical-align:-3px}
+.sk{background:var(--tint-2);border-radius:4px;animation:none}
+.sk.line{height:12px}
+/* Mockup annotations. Not product copy. */
+.note{font-family:var(--mono);font-size:12px;line-height:18px;color:#5a4a1f;border:1px dashed #b8923d;background:#fbf6ea;padding:8px 12px;border-radius:4px}
+.variant{margin-top:72px;padding-top:24px;border-top:1px dashed #b8923d}
+.variant>.note{margin-bottom:24px}
+.stack{display:flex;flex-direction:column}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+dl{margin:0}
+dd{margin:0}
+
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin-bottom:24px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:24px}
+.card{border:1px solid var(--rule);border-top:1.5px solid var(--ink);border-radius:0 0 4px 4px;padding:16px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.card-head h2 a{text-decoration:none}
+.card-head h2 a:hover{text-decoration:underline}
+.live{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ink);margin-right:6px;vertical-align:0}
+.dot.off{background:var(--white);border:1.5px solid var(--ink)}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+.fields dt{margin-bottom:2px}
+.fields dd{font-size:17px;line-height:24px}
+.fields.stale dd{color:var(--ink-2)}
+.meter{display:block;height:4px;background:var(--tint-2);border-radius:2px;margin-top:6px;max-width:120px}
+.meter i{display:block;height:4px;background:var(--ink);border-radius:2px}
+.gps{display:inline-flex;align-items:center;gap:6px}
+.gps.poor{color:var(--ink)}
+.gps.poor .icon{color:#9a6f14}
+.gps.bad .icon{color:var(--red)}
+.foot{border-top:1px solid var(--rule);padding-top:12px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.foot a{font-weight:700}
+.sk-card{border:1px solid var(--rule);border-top:1.5px solid var(--ink);border-radius:0 0 4px 4px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.states-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:24px}
+
+</style>
+</head>
+<body>
+<div class="band"></div>
+<div class="pad"><nav aria-label="Main"><a class="home" href="#">Packet</a><a class="navlink" href="#" aria-current="page">Fleet</a><a class="navlink" href="#">Flights</a><a class="navlink" href="#">Deliveries</a><a class="navlink" href="#">Log</a></nav></div>
+<main class="pad">
+
+<p class="note" style="margin-bottom:24px">Mockup of / (Fleet). Drone ids and the open flight come from the test seed. Live values (online, age, mode, armed, battery, GPS, trip) are illustrative: the seed has no live state.</p>
+<div class="head"><h1>Fleet</h1><span class="small muted num">2 drones</span></div>
+<section class="cards" aria-label="Drones">
+<article class="card" aria-label="Drone alpha">
+  <div class="card-head"><h2><a href="#">alpha</a></h2><div class="live"><span class="small"><span class="dot"></span><b>Online</b></span><span class="cap num">Updated 0.7 s ago</span></div></div>
+  <dl class="fields"><div><dt class="lbl muted">Mode</dt><dd>GUIDED</dd></div><div><dt class="lbl muted">Armed</dt><dd>Yes</dd></div><div><dt class="lbl muted">Battery</dt><dd><span class="num">91%</span><span class="meter" aria-hidden="true"><i style="width:91%"></i></span></dd></div><div><dt class="lbl muted">GPS</dt><dd><span class="gps good"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m5 8.2 2 2 4-4.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>Good</span></dd></div><div><dt class="lbl muted">Trip</dt><dd>En route</dd></div></dl>
+  <div class="foot"><span class="lbl muted">Open flight</span><a href="#">flt_3</a><span class="cap num">Started 00:05:00 UTC</span></div>
+</article>
+<article class="card" aria-label="Drone bravo">
+  <div class="card-head"><h2><a href="#">bravo</a></h2><div class="live"><span class="small"><span class="dot off"></span><b>Offline</b></span><span class="cap num">Last update 6 min ago</span></div></div>
+  <dl class="fields stale"><div><dt class="lbl muted">Mode</dt><dd>LAND</dd></div><div><dt class="lbl muted">Armed</dt><dd>No</dd></div><div><dt class="lbl muted">Battery</dt><dd><span class="num">79%</span><span class="meter" aria-hidden="true"><i style="width:79%"></i></span></dd></div><div><dt class="lbl muted">GPS</dt><dd><span class="gps poor"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg>Poor</span></dd></div><div><dt class="lbl muted">Trip</dt><dd>Idle</dd></div></dl>
+  <p class="cap" style="margin-top:-8px">Values from the last update.</p><div class="foot"><span class="lbl muted">Open flight</span><span class="small muted">None</span></div>
+</article>
+</section>
+
+<section class="variant">
+<p class="note">States. Each card, and the page, owns its loading, empty and error state. The live part of a card fails on its own: the drone list and the open flight come from history and still show.</p>
+<div class="states-grid">
+  <div><p class="lbl" style="margin:0 0 8px">Registered, never flown</p><article class="card" aria-label="Drone charlie">
+  <div class="card-head"><h2><a href="#">charlie</a></h2><div class="live"><span class="small"><span class="dot"></span><b>Online</b></span><span class="cap num">Updated 0.4 s ago</span></div></div>
+  <dl class="fields"><div><dt class="lbl muted">Mode</dt><dd>STABILIZE</dd></div><div><dt class="lbl muted">Armed</dt><dd>No</dd></div><div><dt class="lbl muted">Battery</dt><dd><span class="num">100%</span><span class="meter" aria-hidden="true"><i style="width:100%"></i></span></dd></div><div><dt class="lbl muted">GPS</dt><dd><span class="gps bad"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m5.5 5.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.5"/></svg>Bad</span></dd></div><div><dt class="lbl muted">Trip</dt><dd>Idle</dd></div></dl>
+  <div class="foot"><span class="lbl muted">Open flight</span><span class="small muted">No flights yet</span></div>
+</article><p class="note" style="margin-top:8px">charlie is not in the seed. It stands for a drone in drones with no row in flights.</p></div>
+  <div><p class="lbl" style="margin:0 0 8px">Live data loading</p><article class="card" aria-label="Drone alpha">
+  <div class="card-head"><h2><a href="#">alpha</a></h2><div class="live"><span class="small muted">Loading live data…</span></div></div>
+  <dl class="fields"><div><dt class="lbl muted">Mode</dt><dd><div class="sk line" style="width:60%;margin-top:6px"></div></dd></div><div><dt class="lbl muted">Armed</dt><dd><div class="sk line" style="width:60%;margin-top:6px"></div></dd></div><div><dt class="lbl muted">Battery</dt><dd><div class="sk line" style="width:60%;margin-top:6px"></div></dd></div><div><dt class="lbl muted">GPS</dt><dd><div class="sk line" style="width:60%;margin-top:6px"></div></dd></div><div><dt class="lbl muted">Trip</dt><dd><div class="sk line" style="width:60%;margin-top:6px"></div></dd></div></dl>
+  <div class="foot"><span class="lbl muted">Open flight</span><a href="#">flt_3</a><span class="cap num">Started 00:05:00 UTC</span></div>
+</article></div>
+  <div><p class="lbl" style="margin:0 0 8px">Live data unavailable</p><article class="card" aria-label="Drone alpha">
+  <div class="card-head"><h2><a href="#">alpha</a></h2><div class="live"></div></div>
+  
+  <div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Live data unavailable.</b></p><p class="small">The telemetry service did not respond. Trying again every second.</p></div></div><div class="foot"><span class="lbl muted">Open flight</span><a href="#">flt_3</a><span class="cap num">Started 00:05:00 UTC</span></div>
+</article></div>
+  <div><p class="lbl" style="margin:0 0 8px">Live fields not reported</p><article class="card" aria-label="Drone alpha">
+  <div class="card-head"><h2><a href="#">alpha</a></h2><div class="live"><span class="small"><span class="dot"></span><b>Online</b></span><span class="cap num">Updated 0.9 s ago</span></div></div>
+  <dl class="fields"><div><dt class="lbl muted">Mode</dt><dd>GUIDED</dd></div><div><dt class="lbl muted">Armed</dt><dd>Yes</dd></div><div><dt class="lbl muted">Battery</dt><dd><span class="muted">Not reported</span></dd></div><div><dt class="lbl muted">GPS</dt><dd><span class="muted">Not reported</span></dd></div><div><dt class="lbl muted">Trip</dt><dd>Pilot in control</dd></div></dl>
+  <div class="foot"><span class="lbl muted">Open flight</span><a href="#">flt_3</a><span class="cap num">Started 00:05:00 UTC</span></div>
+</article></div>
+</div>
+<div class="states-grid" style="margin-top:48px">
+  <div><p class="lbl" style="margin:0 0 8px">Page loading</p><div class="stack" style="gap:16px"><div class="sk-card" aria-busy="true"><div class="sk" style="height:24px;width:40%"></div><div class="sk line" style="width:70%"></div><div class="sk line" style="width:55%"></div><div class="sk line" style="width:80%"></div><div class="sk line" style="width:45%"></div></div><div class="sk-card" aria-busy="true"><div class="sk" style="height:24px;width:40%"></div><div class="sk line" style="width:70%"></div><div class="sk line" style="width:55%"></div><div class="sk line" style="width:80%"></div><div class="sk line" style="width:45%"></div></div></div></div>
+  <div><p class="lbl" style="margin:0 0 8px">Page empty</p><div class="head"><h1>Fleet</h1><span class="small muted num">0 drones</span></div><div class="state"><p class="small">No drones yet. A drone shows up here after it sends its first update.</p></div></div>
+  <div><p class="lbl" style="margin:0 0 8px">Page error</p><div class="head"><h1>Fleet</h1></div><div class="state err" role="alert"><p class="small"><span style="color:var(--red)"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14.2H1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6v4M8 11.6v.9" stroke="currentColor" stroke-width="1.5"/></svg></span> <b>Could not load the drones.</b></p><p class="small">Reload the page to try again.</p></div></div>
+</div>
+</section>
+
+</main>
+</body>
+</html>
